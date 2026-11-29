@@ -52,7 +52,7 @@ Issue に書き込む全てのコメントは、書式と記述量の上限が�
 
 | 出力 | テンプレート |
 |:--|:--|
-| `## PR 作成` / `## 完了報告` / `## CI 修正打ち切り` | `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` |
+| `## PR 作成` / `## 完了報告` / `## CI 修正打ち切り` / エスカレーション Issue / 人手検証 Issue | `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` |
 | コミットメッセージ / PR タイトル / PR 本文 | `${CLAUDE_PLUGIN_ROOT}/templates/commit-and-pr.md` |
 
 共通ルール `${CLAUDE_PLUGIN_ROOT}/templates/_rules.md` も併せて読むこと。
@@ -116,7 +116,7 @@ git worktree add ../REPOSITORY-impl-ISSUE_NO -b impl-ISSUE_NO
 
 ### escalated ラベルの確保
 
-CI 修正打ち切り時の Issue 起票で `escalated` ラベルを使用する。ラベルが存在しない場合は赤色（`d73a4a`）で作成すること。
+CI 修正打ち切り時と人手検証 Issue の起票で `escalated` ラベルを使用する。ラベルが存在しない場合は赤色（`d73a4a`）で作成すること。
 
 ```
 gh label list --repo OWNER/REPOSITORY --search escalated --json name --jq '.[].name' | grep -x escalated || \
@@ -213,7 +213,8 @@ Agent ツール呼び出し:
      git branch -D impl-ISSUE_NO
      ```
    - Issue の `## 人手対応待ち` を示し、値を設定した後に同じ Issue で再実行すれば再開できるとユーザーに報告する
-3. 「設計判断が必要な論点」が「なし」でなければ Phase 2.5 に進む。「なし」であれば Phase 3 に進む
+3. implementer の `### 検証結果` に結果が `要人手` の行があっても、止める理由にしない。人の手による検証は開発を止めないものとして扱い、PR 作成からマージまで進めて Phase 5 で人手検証 Issue に切り出す（値が入るまで進まないものは setup の `人手対応待ち` で止まる）
+4. 「設計判断が必要な論点」が「なし」でなければ Phase 2.5 に進む。「なし」であれば Phase 3 に進む
 
 ### Phase 2.5: 設計判断（PO エージェント）
 
@@ -347,7 +348,23 @@ qa の返答の 1 行目で分岐する。
 
 ### Phase 5: 完了報告
 
-`${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の `## 完了報告` 節を Read し、それに従って
+`## 実装内容` の検証結果に `要人手` の行があれば、`## 完了報告` の前に `escalated` ラベル付きの人手検証 Issue を 1 件起票する。`要人手` の行が無ければ起票しない。
+タイトルと本文は `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の「人手検証 Issue のタイトル」「人手検証 Issue の本文」節に従い、本文は **1,500 字以内**とする。
+
+```
+mkdir -p .tmp
+cat > .tmp/spira-issue-ISSUE_NO.md <<'EOF'
+（テンプレートに沿った本文）
+EOF
+
+wc -m .tmp/spira-issue-ISSUE_NO.md          # 1,500 字以内であることを確認する
+gh issue create --repo OWNER/REPOSITORY \
+  --title "test(SCOPE): #ISSUE_NO の受け入れ基準を人の手で確かめる" \
+  --label escalated \
+  --body-file .tmp/spira-issue-ISSUE_NO.md
+```
+
+続けて `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の `## 完了報告` 節を Read し、それに従って
 Issue にコメントを記録してください（見出し: `## 完了報告`・**500 字以内**）。これはオーケストレータが直接記録する。
 
 ```
