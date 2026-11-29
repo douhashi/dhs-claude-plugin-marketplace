@@ -49,3 +49,4 @@ Infisical（環境 `<ENV>`）にプレースホルダを作成しました。値
 ## 注意
 
 - シークレットの値・値の例は書かない（どちらの版も）
+- 受け入れ基準の人手検証（外部サービスの同意画面での許可など、実装・テストは進むもの）には使わない。implement / do がマージ後に人手検証 Issue を起票する（[completion-report.md](./completion-report.md)）
