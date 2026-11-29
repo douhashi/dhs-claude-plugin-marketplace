@@ -291,6 +291,21 @@ NEXT が `wait` のときは飛ばす（走行中のラインのワークツリ�
 "${CLAUDE_PLUGIN_ROOT}/scripts/finish-line.sh" ROOT REPO N
 ```
 
+#### 6-2. 人手検証 Issue の列挙
+
+NEXT が `done` / `halt` のとき、ループの開始（`state.md` の `開始`）より後に起票された人手検証 Issue を取り出し、報告の「人の手で確かめる Issue」節に載せる。
+NEXT が `wait` のときは飛ばす。
+
+```bash
+gh issue list --repo REPO --label escalated --state all --limit 200 --json number,title,state,createdAt,body \
+  --jq '[.[] | select(.createdAt > "開始" and (.title | endswith("の受け入れ基準を人の手で確かめる")))]'
+```
+
+- タイトルの末尾は `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の「人手検証 Issue のタイトル」節の書式で絞る（CI 修正打ち切りの `#N の CI 失敗を解消する` はこの末尾で落ちる）
+- 元 Issue はタイトルの `#<番号>` から取り、確かめることは本文の「受け入れ基準」を読んで 1 行に要約する
+- ループ中に人が閉じたものも起票されたものに含めるため、`CLOSED` も載せて状態を添える
+- 0 件なら節を出さない
+
 ### 7. ロードマップの整合修正
 
 NEXT が `done` / `halt` のとき、ループの結果に合わせてロードマップのチェック状態と完了行をまとめて直す。
@@ -325,6 +340,7 @@ gh pr view <PR 番号> --repo REPO --json title,files --jq '{title, files: [.fil
 
 「ループ対象の全体像」は、手順 5 で更新した対象 Issue 表から作る。
 手順 7 でロードマップを直した場合は、PR 本文の表を要約して 🗺 の出来事として書く。
+「人の手で確かめる Issue」は、手順 6-2 で取り出した Issue の本文（受け入れ基準）から作る。
 `halt` のときは `${CLAUDE_PLUGIN_ROOT}/skills/autopilot/templates/blocker-guide.md` を併せて Read し、止まった理由に応じた節を続ける。
 
 | 止まった理由 | 節 | 載せる内容 |
