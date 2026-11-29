@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: "開発を自走で回す準備をする。前提条件（必要な環境変数と、その置き場所の Infisical または .env）を検査し、/clear 後も継続できるループ開発のコンテキストを .tmp に書き出す。autopilot, 自走, ループ開発, 自動で回して"
+description: "開発を自走で回す準備をする。前提条件（人の手による準備＝必要なシークレットと手作業、シークレットの置き場所の Infisical または .env）を検査し、/clear 後も継続できるループ開発のコンテキストを .tmp に書き出す。autopilot, 自走, ループ開発, 自動で回して"
 argument-hint: "[--lines <ライン数>] [--env <Infisical 環境名>]"
 disable-model-invocation: true
 user-invocable: true
@@ -28,6 +28,7 @@ allowed-tools: Read, Grep, Glob, Write, Bash, Skill
 - 既に値が入っているシークレット（Infisical・`.env` とも）を上書きすることは禁止
 - 必要なシークレットが 0 件なのに Infisical を検査・案内することは禁止
 - ユーザーの選択を待たずに `.env` の代替へ切り替えることは禁止
+- ユーザーが「済み」と答えていない手作業を、そろった準備として扱うことは禁止
 - git に無視されていないファイルにシークレットを書くことは禁止
 - `state.md` のライン表に無い Issue の worktree・ブランチ・PR に触れることは禁止（`state.md` が無いときは `impl-*` を片付けない）
 - 前提条件が欠けたまま `.tmp/spira-autopilot/context.md` を書き出すことは禁止
@@ -132,6 +133,7 @@ Orca のライン（ブランチ `*/impl-N`）のワークツリーは削除せ�
 3. 次の 3 つを把握する（Phase 4 の整理と Phase 6 の着手見込み表に使う）
    - `spira:pick` の優先順（ロードマップの未完了行 → 番号が若い順）で先頭から並べた Issue。`escalated` Issue は自走の対象外として分けておく
    - 各 Issue の依存（GitHub の Blocked by（`gh issue view <番号> --json blockedBy`）、ロードマップの `[dep #N]`、本文の `depends on #N` / `blocked by #N` / `#N の完了後`（Blocked by が無い古い Issue のため））
+   - 着手見込みの Issue の `## 実装計画` コメント（`gh issue view <番号> --repo REPO --json comments --jq '.comments[] | select(.body | startswith("## 実装計画")) | .body'`。3-2 の洗い出しに使う。無ければ本文だけを使う）
    - `escalated` 以外の Open Issue が 0 件なら「対応すべき Issue がありません」と伝えて終了する
    - 優先順は、Phase 4 でずれを直した後のロードマップで改めて確定させる
 
@@ -146,21 +148,32 @@ Orca のライン（ブランチ `*/impl-N`）のワークツリーは削除せ�
 | gh 認証 | `gh auth status` | `gh auth login` を案内して終了 |
 | origin | `git remote get-url origin` | リモート設定を案内して終了 |
 
-#### 3-2. 必要なシークレットの洗い出し
+#### 3-2. 人の手による準備の洗い出し
 
-次の情報源から、開発に必要な環境変数・API キーなどの名前を集める。
+次の情報源から、開発に人の手でしか用意できないもの（人の手による準備）を集める。
 
 - `.env.example` / `.env.sample` / `.env.template` / `.env.*.example`
 - `mise.toml` の `[env]`、`docker-compose*.yml` の `environment`
 - `README.md` と `docs/` 配下のセットアップ手順
-- Phase 2 で着手見込みとした Issue の本文（`UPPER_SNAKE_CASE` の変数名、「API キー」「トークン」「認証情報」の記述）
+- Phase 2 で着手見込みとした Issue の本文（受け入れ基準を含む）と `## 実装計画`（`UPPER_SNAKE_CASE` の変数名、「API キー」「トークン」「認証情報」「アカウント」「手作業で」等の記述）
 - コードが既に参照しているのに上の情報源に書かれていない変数
 
-**0 件なら 3-3・3-4 を飛ばす**（Infisical も `.env` も検査しない）。置き場所は検査せずに次のとおり決める。
+各準備を、必要とする Issue・用途・入手先とともに次の 2 種類に分ける。
+
+| 種類 | 対象 | 例 |
+|:--|:--|:--|
+| `シークレット` | 変数名で置き場所に置けるもの。外部サービスのアカウント資格情報・トークン等も変数に落とす | API キー、テスト用アカウントのパスワード |
+| `手作業` | 変数で表せないもの | 外部サービスでの Webhook 登録、OAuth アプリの作成、ドメインの DNS 設定 |
+
+ローカルで生成できる値と、実装が無いと確かめられない検証（動作確認・受け入れ確認など）は対象外とする。
+
+**シークレットが 0 件なら 3-3 を飛ばし、3-4 はシークレットの検査を飛ばす**（Infisical も `.env` も検査しない）。置き場所は検査せずに次のとおり決める。
 ループ中に必要と判明したら、ラインがこの置き場所にプレースホルダを作って止まる。
 
 - `.infisical.json` が `origin/BRANCH` にコミット済み（`git -C "$ROOT" cat-file -e "origin/BRANCH:.infisical.json"` が成功）: `STORE=infisical`
 - それ以外（ファイルが無い・未コミット・未 push）: `STORE=dotenv`、`ENV_FILE=.env`
+
+**シークレットも手作業も 0 件なら 3-4 も飛ばす**（案内も質問もしない）。
 
 #### 3-3. 置き場所の決定
 
@@ -185,15 +198,19 @@ Infisical が使えるかを検査する。
 - `STORE=dotenv` のときは `git -C "$ROOT" check-ignore -q ENV_FILE` で git に無視されていることを確かめる。
   無視されていなければ、同ファイルの「`.env` の無視設定」節に沿って案内し、**終了する**（`.gitignore` は編集しない）
 
-#### 3-4. 未設定の検査
+#### 3-4. 人の手による準備の確認
 
-3-2 で集めた名前を「シークレット名の一覧取得」の結果と突き合わせる。
+シークレットがあれば、3-2 で集めた名前を「シークレット名の一覧取得」の結果と突き合わせる。
 
 - **無い名前**: 「プレースホルダの作成」に従って作る
 - **プレースホルダのままの名前**: 未設定として扱う（作り直さない）
 
-未設定が 1 件でもあれば、[blocker-guide.md](templates/blocker-guide.md) の「環境変数の設定」節（`STORE` に合う版）に沿って
-埋める手順を案内し、**終了する**。
+未設定のシークレットか手作業が 1 件でもあれば、[blocker-guide.md](templates/blocker-guide.md) の「人の手による準備」節（`STORE` に合う版）に沿って一覧と埋める手順を案内する。
+
+- 手作業が無い（未設定のシークレットだけ）: 案内して**終了する**
+- 手作業がある: 同節の確認の問いで、手作業が済んでいるかを本文で聞き、**ユーザーの返答を待つ**
+  - すべて済み、かつ未設定のシークレットが無い: 3-2 の準備をすべてそろったものとして Phase 4 に進む
+  - それ以外（未了の手作業がある、または未設定のシークレットが残る）: 残りと再開方法を伝えて**終了する**（再実行時は改めて聞く）
 
 ### Phase 4: ロードマップの整理
 
@@ -215,6 +232,7 @@ Infisical が使えるかを検査する。
    - `{{STORE}}` / `{{ENV}}` / `{{ENV_FILE}}` には Phase 3 で確定させた値を入れる（使わない方は `—`）
    - `{{CREATED_AT}}` には `date -u +%Y-%m-%dT%H:%M:%SZ` の値を入れる（GitHub の `createdAt` と比較するため UTC）
    - `{{MAX_LINES}}` には入力の解析で決めた `MAX_LINES` を入れる
+   - `{{PREP_ROWS}}` には 3-2 の準備（3-4 でそろったもの）を 1 件 1 行で入れる。0 件なら `| — | — | — | — |` の 1 行にする
 3. [state.md](templates/state.md) を Read し、`{{...}}` を埋めて `$DIR/state.md` に書き出す
    - `{{TARGET_ROWS}}` には Phase 4 の整合と整理を反映した着手順（escalated と対象外を除く）を、同じ順で 1 行ずつ入れる（状態は `⏳ 待機`、依存が未完了なら `⏸ 依存待ち` とし、メモに依存先を書く）
    - `{{LINE_ROWS}}` には `| L1 | — | — | — |` から `| L<MAX_LINES> | — | — | — |` までを 1 行ずつ入れる
