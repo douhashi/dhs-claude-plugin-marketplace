@@ -386,7 +386,7 @@ URL: <url>
 | 担当 | やること |
 |:--|:--|
 | メインセッション | orchestrator の起動 → 報告の表示 → `LAUNCH:` 行のラインを起動 → ラインの終了を待って `lines/N.done` に記録（`NEXT: wait / halt / done`） |
-| `spira:orchestrator` | 終わったラインの回収 → 見つかった Issue の判定とロードマップ PR → ブロッカーの再確認 → `spira:pick --exclude` で選んで依存を確認 → ラインの起動を `LAUNCH:` 行で依頼 → ループの終わりならロードマップの整合修正 → 進捗を表で報告 |
+| `spira:orchestrator` | 終わったラインの回収 → 見つかった Issue の判定とロードマップ PR → ブロッカーの再確認 → `spira:pick --exclude` で選んで依存を確認 → ラインの起動を `LAUNCH:` 行で依頼 → ループの終わりならロードマップの整合修正と人手検証 Issue の列挙 → 進捗を表で報告 |
 | ライン | メインセッションが起動するバックグラウンドの `general-purpose` サブエージェント（Orca 管理下では Orca の監督つきワーカー。下の「Orca 管理下のライン」）。context.md の「ライン規約」に従い `spira:do` を最後まで実行 |
 
 - 同時に走るラインは最大 5 本（`--lines <N>` で変更できる。値は `context.md` の最大ライン数に書き出される）。依存が未完了の Issue は見送る
@@ -401,7 +401,8 @@ URL: <url>
 - ⚠️（完了せずに終わった）ラインは、再試行の前に `spira:do` が残した `impl-N` の worktree・ブランチ・未マージ PR を `scripts/clean-line.sh` で片付ける
 - 走行中のラインが 🧪 CI かどうかは、`## PR 作成` コメントではなく head が `impl-N`（Orca のラインは `/impl-N` で終わるブランチ）の Open PR の有無で判定する
 - 並行するラインの Issue コメント・本文は、Issue 番号付きの一時ファイル（`.tmp/spira-comment-<Issue 番号>.md` など）を経て投稿するため衝突しない
-- 受け入れ基準の人手検証だけが残るラインは止まらず、`spira:do` がマージして人手検証 Issue を起票する。orchestrator は人手検証 Issue を見送るが、それを理由にループを止めない
+- 受け入れ基準の人手検証だけが残るラインは止まらず、`spira:do` がマージして人手検証 Issue を起票する。orchestrator は人手検証 Issue を見送るが、それを理由にループを止めない。
+  ループ終了時（done / halt）の報告には、ループ中に起票された人手検証 Issue を元 Issue と確かめる内容付きですべて並べる（CI 修正打ち切りの escalated Issue は含めない。該当が無ければ節を出さない）
 - 人の手による設定が必要になったライン（setup が止まった場合を含む）は、シークレットの置き場所（Infisical または `.env`）にプレースホルダを作り Issue に `## 人手対応待ち` を残して止まる。
   orchestrator は新しいラインを起動せず、走行中のラインが終わったら埋める手順を案内してループを終了する
 - ループ中に見つかった Issue（ループ開始後に作られた Open Issue）は orchestrator が判定する
