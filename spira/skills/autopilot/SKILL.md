@@ -1,10 +1,10 @@
 ---
 name: autopilot
-description: "開発を自走で回す準備をする。前提条件（人の手による準備＝必要なシークレットと手作業、シークレットの置き場所の Infisical または .env）を検査し、/clear 後も継続できるループ開発のコンテキストを .tmp に書き出す。autopilot, 自走, ループ開発, 自動で回して"
+description: "開発を自走で回す準備をする。前提条件（人の手による準備＝必要なシークレットと手作業、シークレットの置き場所の Infisical または .env、ループの終わりに受け入れ基準を確かめるテスト環境とブラウザ）を検査し、/clear 後も継続できるループ開発のコンテキストを .tmp に書き出す。autopilot, 自走, ループ開発, 自動で回して"
 argument-hint: "[--lines <ライン数>] [--env <Infisical 環境名>]"
 disable-model-invocation: true
 user-invocable: true
-allowed-tools: Read, Grep, Glob, Write, Bash, Skill
+allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-chrome__*
 ---
 
 現在のリポジトリで、開発を自走で回すための準備（キックオフ）を行ってください。
@@ -34,6 +34,7 @@ allowed-tools: Read, Grep, Glob, Write, Bash, Skill
 - 前提条件が欠けたまま `.tmp/spira-autopilot/context.md` を書き出すことは禁止
 - ループのプロンプトを案内する前に、自分でループを開始することは禁止
 - `spira:sync-roadmap` を通さずにロードマップを変更することは禁止
+- テスト環境でのログイン操作・認証情報の入力は禁止（ログイン画面が出たら案内して終了する）
 
 ## 入力の解析
 
@@ -212,6 +213,34 @@ Infisical が使えるかを検査する。
   - すべて済み、かつ未設定のシークレットが無い: 3-2 の準備をすべてそろったものとして Phase 4 に進む
   - それ以外（未了の手作業がある、または未設定のシークレットが残る）: 残りと再開方法を伝えて**終了する**（再実行時は改めて聞く）
 
+#### 3-5. テスト環境
+
+ラインは `spira:do --defer-manual` で走り、人の手の受け入れ基準はループの終わりにメインセッションが `spira:verify` でまとめて確かめる。
+その検証がブラウザ未接続・ログイン切れで全項目「確かめられない」に倒れないよう、走る前にテスト環境を確かめる。
+3-2 の結果によらず必ず行う。
+
+1. Skill ツールで `spira:deploy` を引数なしで呼び、応答の 1 行目（`DEPLOY:` の行）・`URL:`・`理由:` の行を控える
+2. 結果で分ける
+
+   | deploy の結果 | 行動 |
+   |:--|:--|
+   | `完了` で `URL:` が `-` でない | 3 に進む |
+   | `完了` で `URL:` が `-` | 「テスト環境の URL」の行で案内して**終了する** |
+   | `要認証` / `失敗` | 「デプロイ」の行で案内して**終了する** |
+   | `手段なし` | 止めずに `TEST_ENV=テスト環境なし` として 3-5 を終える（ループの終わりの `spira:verify` は全項目を「確かめられない」にし、`escalated` の人手検証 Issue 1 件にまとめる） |
+3. `spira:verify` の Phase 3 と同じ手順でブラウザを確かめる。`mcp__claude-in-chrome__*` が deferred なら ToolSearch の 1 回の呼び出しで `tabs_context_mcp`・`tabs_create_mcp`・`tabs_close_mcp`・`navigate`・`get_page_text` を読み込み、
+   `tabs_context_mcp`（`createIfEmpty: true`）→ `tabs_create_mcp` → `navigate` で URL を開き → `get_page_text` で画面を読む
+4. verify の Phase 3 の表と同じ基準で判定し、作ったタブを閉じる
+
+   | 状況 | 行動 |
+   |:--|:--|
+   | ツールが無い・拡張機能が未接続と返る・応答が無い | 「ブラウザ」の行で案内して**終了する** |
+   | URL が開けない（名前解決・接続・タイムアウト） | 「テスト環境への接続」の行で案内して**終了する** |
+   | ログイン画面・サインインへのリダイレクトが表示される | 「ログイン」の行で案内して**終了する** |
+   | 上記以外 | `TEST_ENV=<URL>（<DEPLOY の行>）` とする |
+
+案内は [blocker-guide.md](templates/blocker-guide.md) の「テスト環境」節に従う。
+
 ### Phase 4: ロードマップの整理
 
 現状とずれたロードマップや、ロードマップに載っていない Issue が自走の対象になると、着手順が狂う。走り出す前にずれを直し、載せる。
@@ -232,6 +261,7 @@ Infisical が使えるかを検査する。
    - `{{STORE}}` / `{{ENV}}` / `{{ENV_FILE}}` には Phase 3 で確定させた値を入れる（使わない方は `—`）
    - `{{CREATED_AT}}` には `date -u +%Y-%m-%dT%H:%M:%SZ` の値を入れる（GitHub の `createdAt` と比較するため UTC）
    - `{{MAX_LINES}}` には入力の解析で決めた `MAX_LINES` を入れる
+   - `{{TEST_ENV}}` には 3-5 で決めた `TEST_ENV` を入れる
    - `{{PREP_ROWS}}` には 3-2 の準備（3-4 でそろったもの）を 1 件 1 行で入れる。0 件なら `| — | — | — | — |` の 1 行にする
 3. [state.md](templates/state.md) を Read し、`{{...}}` を埋めて `$DIR/state.md` に書き出す
    - `{{TARGET_ROWS}}` には Phase 4 の整合と整理を反映した着手順（escalated と対象外を除く）を、同じ順で 1 行ずつ入れる（状態は `⏳ 待機`、依存が未完了なら `⏸ 依存待ち` とし、メモに依存先を書く）
@@ -245,4 +275,4 @@ Infisical が使えるかを検査する。
 ### Phase 6: 開始方法の案内
 
 [kickoff-report.md](templates/kickoff-report.md) に沿って、前提条件の検査結果・中断したラインの片付け（Phase 1.5）・着手見込み・
-ループ前の `bypassPermissions` への切り替えと、`/clear` 後に実行するプロンプトを提示して終了する。
+ループ前の `bypassPermissions` と `--chrome` での起動し直しと、`/clear` 後に実行するプロンプトを提示して終了する。

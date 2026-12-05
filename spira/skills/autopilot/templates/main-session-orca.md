@@ -11,13 +11,14 @@
 メインセッションは**開発も判断もしない**。オーケストレータを呼び、報告を見せ、ラインを起動し、ラインの終了を待つだけを繰り返す。
 ラインは `orca orchestration` の監督つきワーカーとして、Orca のワークツリー（表示名 `impl-<N>`、ブランチ `<ユーザー>/impl-<N>`）で走る。
 ラインは人と対話できないため、Orca が起動する claude は権限確認なし（`--dangerously-skip-permissions`）で走る設定を前提とする。
+まとめて検証の `spira:verify` はメインセッションで走るため、メインセッションは `claude --chrome` で起動していることを前提とする（ラインには要らない）。
 
 0. 始めに（`/clear` の後も）`orca orchestration run-current --json` で Run が紐付いているかを確かめ、無ければ `orca orchestration run-create --objective "spira autopilot {{REPO}}" --json` で作る。Run の ID を覚えておく
 1. Agent ツールで `subagent_type: "spira:orchestrator"` を起動する
    - prompt: `{{ROOT}}/.tmp/spira-autopilot/context.md に従い、見回りを 1 回行って進捗レポートを返してください。`
-2. 返ってきた進捗レポートを**手を加えずに**ユーザーへ表示する（`LAUNCH:` 行と最終行の `NEXT:` 行は除く）
+2. 返ってきた進捗レポートを**手を加えずに**ユーザーへ表示する（`LAUNCH:` 行・`VERIFY:` 行と最終行の `NEXT:` 行は除く）
 3. `LAUNCH: <N> <Issue URL>` 行ごとに、ラインを起動する
-   - ライン指示: `{{ROOT}}/.tmp/spira-autopilot/context.md の「ライン規約」と「Orca ラインの終わり方」を Read して従ったうえで、spira:do スキルを引数 <Issue URL> で実行し、最後まで進めてください。`
+   - ライン指示: `{{ROOT}}/.tmp/spira-autopilot/context.md の「ライン規約」と「Orca ラインの終わり方」を Read して従ったうえで、spira:do スキルを引数 "<Issue URL> --defer-manual" で実行し、最後まで進めてください。`
    - `orca worktree list --json` に表示名 `impl-<N>` のワークツリーが無ければ新しく作り、あれば（⚠️ の再試行）それを使う
 
      ```bash
@@ -35,6 +36,9 @@
 | `wait` | 下の「ラインの終了の待ち方」で待つ。`.done` を書いたら 1 に戻る |
 | `halt` | ループを終了する（人の手が必要な設定、または自走を続けられないエスカレーションがある。レポートに手順が書かれている） |
 | `done` | ループを終了する（進められる Issue が無い） |
+
+`halt` / `done` のとき、レポートに `VERIFY: <番号…>` 行があれば、ループを終了する前に Skill ツールで `spira:verify` を引数 `<番号…>`（行の番号を空白区切りのまま）で呼び、返却を**手を加えずに**ユーザーへ表示する（まとめて検証）。
+`VERIFY:` 行が無ければ呼ばない。検証の対象は orchestrator が `state.md` に記録済みのため、メインセッションは `state.md` に書かない。
 
 ### ラインの終了の待ち方
 

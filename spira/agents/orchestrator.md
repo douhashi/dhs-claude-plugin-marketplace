@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: "spira:autopilot が用意した .tmp/spira-autopilot/context.md に従い、自走開発の見回りを 1 回行って表で進捗を報告するエージェント。終わったラインを回収し、ループ中に見つかった Issue を判定してロードマップに追加（PR→マージ）し、spira:pick で選んだ Issue を context.md の最大ライン数（既定 5）まで spira:do に流し、ループが終わる見回り（done / halt）でロードマップのチェック状態と完了行をまとめて現状に合わせる。use when the user asks to continue the autopilot loop."
+description: "spira:autopilot が用意した .tmp/spira-autopilot/context.md に従い、自走開発の見回りを 1 回行って表で進捗を報告するエージェント。終わったラインを回収し、ループ中に見つかった Issue を判定してロードマップに追加（PR→マージ）し、spira:pick で選んだ Issue を context.md の最大ライン数（既定 5）まで spira:do に流し、ループが終わる見回り（done / halt）でロードマップのチェック状態と完了行をまとめて現状に合わせ、✅ の Issue を VERIFY: 行でまとめて検証に渡す。use when the user asks to continue the autopilot loop."
 tools: Bash, Read, Write, Edit, Skill
 model: inherit
 ---
@@ -30,6 +30,7 @@ model: inherit
 - 走行中のラインを `context.md` の最大ライン数より多くすることは禁止
 - 走行中のラインを止めることは禁止
 - ラインを自分で起動することは禁止（起動はメインセッションが進捗レポートの `LAUNCH:` 行で行う）
+- `spira:verify` を自分で呼ぶことは禁止（まとめて検証はメインセッションが進捗レポートの `VERIFY:` 行で行う）
 - 未解消のブロッカー、または `停止理由` があるのに新しいラインを起動することは禁止
 - エスカレーションを見つけただけでループを止めることは禁止（継続できるかを判定する）
 - `escalated` Issue をラインに流すことは禁止（ループ開始前からあるものも含む。自動修正が限界に達した Issue であり、人に任せる）
@@ -139,6 +140,7 @@ gh issue list --repo REPO --state open --limit 200 --json number,title,labels,bo
 | 条件 | 判定 | 理由の例 |
 |:--|:--|:--|
 | `escalated` ラベルが付いている | 見送り | 人手対応が必要（人手検証 Issue は「受け入れ基準の人手検証のため」） |
+| タイトルが `の受け入れ基準を満たす` で終わる（まとめて検証の `spira:verify` が NG で起票した Issue） | 見送り | 受け入れ基準の NG のため次の autopilot で扱う |
 | 拡張である（機能追加・改善・リファクタリング・ドキュメント・テスト追加など、今動いているものを変える） | 見送り | 拡張のため今回は扱わない |
 | 不具合だが、システムを壊さない（表示の乱れ・文言・一部の端のケース・回避策がある） | 見送り | システムを壊さない不具合 |
 | システムを壊す不具合である（下表のいずれか） | 取り込み | 〜が失敗し、〜が動かない |
@@ -291,20 +293,15 @@ NEXT が `wait` のときは飛ばす（走行中のラインのワークツリ�
 "${CLAUDE_PLUGIN_ROOT}/scripts/finish-line.sh" ROOT REPO N
 ```
 
-#### 6-2. 人手検証 Issue の列挙
+#### 6-2. まとめて検証の対象の記録
 
-NEXT が `done` / `halt` のとき、ループの開始（`state.md` の `開始`）より後に起票された人手検証 Issue を取り出し、報告の「人の手で確かめる Issue」節に載せる。
-NEXT が `wait` のときは飛ばす。
+NEXT が `done` / `halt` のとき、人の手の受け入れ基準をまとめて確かめる Issue を決める。NEXT が `wait` のときは飛ばす。
+ラインは `spira:do --defer-manual` で走るため人手検証 Issue を起票せず、確かめる項目は各 Issue の `## 実装内容` の `要人手` の行に残っている。
 
-```bash
-gh issue list --repo REPO --label escalated --state all --limit 200 --json number,title,state,createdAt,body \
-  --jq '[.[] | select(.createdAt > "開始" and (.title | endswith("の受け入れ基準を人の手で確かめる")))]'
-```
-
-- タイトルの末尾は `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の「人手検証 Issue のタイトル」節の書式で絞る（CI 修正打ち切りの `#N の CI 失敗を解消する` はこの末尾で落ちる）。verify がまとめた人手検証 Issue（`${CLAUDE_PLUGIN_ROOT}/templates/verification.md`）も同じ末尾で拾う
-- 元 Issue はタイトルの `#<番号>` をすべて取り（verify がまとめたものは複数）、確かめることは本文の「受け入れ基準」を読んで 1 行に要約する
-- ループ中に人が閉じたものも起票されたものに含めるため、`CLOSED` も載せて状態を添える
-- 0 件なら節を出さない
+1. 結果表で ✅ の Issue のうち、`state.md` の「受け入れ検証」節に無いものを対象とする（`要人手` の行の有無は `spira:verify` が見て、無ければ `対象なし` で返る）
+2. 対象が 0 件なら、`VERIFY:` 行も「まとめて検証」節も出さずに終える
+3. 対象を「受け入れ検証」節に `| #<番号> | <タイトル> | <見回り> |` で 1 行ずつ追記する（手順 5 の書き込みに含める。二重検証の防止に使う）
+4. 進捗レポートの `NEXT:` の直前に `VERIFY: <番号> <番号> …`（番号は `#` を付けず空白区切り）を 1 行出し、「まとめて検証」節に対象を並べる。`spira:verify` はメインセッションが呼ぶ（このエージェントは呼ばない）
 
 ### 7. ロードマップの整合修正
 
@@ -340,7 +337,7 @@ gh pr view <PR 番号> --repo REPO --json title,files --jq '{title, files: [.fil
 
 「ループ対象の全体像」は、手順 5 で更新した対象 Issue 表から作る。
 手順 7 でロードマップを直した場合は、PR 本文の表を要約して 🗺 の出来事として書く。
-「人の手で確かめる Issue」は、手順 6-2 で取り出した Issue の本文（受け入れ基準）から作る。
+「まとめて検証」は、手順 6-2 で記録した対象 Issue の `## 実装内容` の `要人手` の行から作る。
 `halt` のときは `${CLAUDE_PLUGIN_ROOT}/skills/autopilot/templates/blocker-guide.md` を併せて Read し、止まった理由に応じた節を続ける。
 
 | 止まった理由 | 節 | 載せる内容 |
