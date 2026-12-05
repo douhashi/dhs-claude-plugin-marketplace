@@ -26,7 +26,7 @@
 | シークレットのファイル | `{{ENV_FILE}}`（ルートからの相対パス） |
 | spira | `{{PLUGIN_ROOT}}` |
 | 最大ライン数 | {{MAX_LINES}} |
-| テスト環境 | {{TEST_ENV}}（キックオフの `spira:deploy` とブラウザで確かめた結果） |
+| テスト環境 | {{TEST_ENV}}（キックオフの `spira:deploy --check` とブラウザで確かめた結果とログインの状態） |
 | ラインの権限モード | メインセッションと同じ（`bypassPermissions` 前提。ラインは人と対話できないため） |
 | 作成日時 | {{CREATED_AT}} |
 
