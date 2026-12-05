@@ -293,7 +293,7 @@ Issue にせず、「先に決着が必要な論点」として表の下に挙�
 /spira:plan https://github.com/owner/repo/issues/42
 ```
 
-### `/spira:implement <Issue URL>`
+### `/spira:implement <Issue URL> [--defer-manual]`
 
 `planned` 済みの Issue に対して実装サイクルを実行します。
 
@@ -308,19 +308,22 @@ Issue にせず、「先に決着が必要な論点」として表の下に挙�
    - 上限を超えたとき・修正で解消できない理由でマージできない（`マージ不可`）ときは `escalated` ラベル付きでフォローアップ Issue を起票して終了
 5. **完了報告** — Issue への最終レポート
    - 人の手でしか確かめられない受け入れ基準（`## 実装内容` の検証結果が `要人手`）があっても止まらずにマージまで進め、ここで `escalated` ラベル付きの人手検証 Issue（`test(<scope>): #N の受け入れ基準を人の手で確かめる`）を 1 件起票する。シークレット未設定のように値が入るまで進まないものは、従来どおり `## 人手対応待ち` で止まる
+   - `--defer-manual`（Issue URL の前後どちらでもよい）を付けると、人手検証 Issue を起票せずに `## 完了報告` へ `- 人手検証（後回し）:` で始まる行（`## 実装内容` への参照付き）を残す。引数なしの振る舞いは変わらない
 
 ```bash
 /spira:implement https://github.com/owner/repo/issues/42
+/spira:implement https://github.com/owner/repo/issues/42 --defer-manual
 ```
 
-### `/spira:do <Issue URL>`
+### `/spira:do <Issue URL> [--defer-manual]`
 
 計画から PR マージまでを単一フローで実行します。`planned` ラベルがあれば計画フェーズをスキップして実装から開始します。
 作業するワークツリーの決め方は `spira:implement` と同じです（本体以外のワークツリーで起動すると、起動元のワークツリーとブランチで作業します）。
-人の手でしか確かめられない受け入れ基準の扱い（マージ後に人手検証 Issue を起票する）も `spira:implement` と同じです。
+人の手でしか確かめられない受け入れ基準の扱い（マージ後に人手検証 Issue を起票する。`--defer-manual` で起票を後回しにする）も `spira:implement` と同じです。
 
 ```bash
 /spira:do https://github.com/owner/repo/issues/42
+/spira:do https://github.com/owner/repo/issues/42 --defer-manual
 ```
 
 ### `/spira:pick`
