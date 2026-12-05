@@ -52,7 +52,7 @@ gh issue comment <ISSUE_URL> --body-file .tmp/spira-comment-<Issue 番号>.md
 ```
 
 一時ファイル名には対象 Issue の番号を付ける（並行して走る autopilot のラインどうしで衝突させないため）。
-Issue 本文の場合は `gh issue create --body-file .tmp/spira-issue-<元 Issue 番号>.md` を使う（元 Issue の無い新規起票は `.tmp/spira-issue.md`）。
+Issue 本文の場合は `gh issue create --body-file .tmp/spira-issue-<元 Issue 番号>.md` を使う（元 Issue の無い新規起票は、起票後の再編集に備えて行ごとに `.tmp/spira-issue-new-<表の行番号>.md`）。
 
 上限を超えていた場合は、**投稿せずに本文を削ってから再度確認する**。
 削る優先順位は次のとおり。

@@ -38,6 +38,7 @@ Issue の起票は取り消しにくいため、create-issue スキルは本文�
 Issue どうしの依存（先に完了していないと着手できない関係）は本文に書かず、起票時に GitHub の Blocked by で設定する。
 依存は同時に起票する Issue どうしだけでなく、既存の Open Issue とも照合する（逆向きの依存は既存の Issue 側に付ける）。
 書き方は `issue-plan.md` の「依存の書き方」節が単一ソース。
+同じ回に起票する Issue を本文で参照するときは表の番号などの仮番号を残さず、起票後に実番号 `#N` へ置き換える（記述ルールは `spira/templates/issue-body.md`、置き換えの手順は `spira/skills/create-issue/SKILL.md` が単一ソース）。
 
 起票の対象は、完了したときにコードベースの状態が変わる Issue に限る。判定基準と、
 外した項目を brainstorming に回す書式も `issue-plan.md`（「起票の可否」「起票しない項目の扱い」節）が単一ソース。
