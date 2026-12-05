@@ -64,7 +64,7 @@ test(<scope>): #<元 Issue 番号> #<元 Issue 番号> の受け入れ基準を�
 ```
 
 - 元 Issue の番号を昇順に空白区切りで並べる。元 Issue が 1 件なら [completion-report.md](./completion-report.md) の「人手検証 Issue のタイトル」と同じ形になる
-- 末尾は `の受け入れ基準を人の手で確かめる` に固定する。orchestrator はこの末尾で絞り込み、ループ終了時の報告に列挙する
+- 末尾は `の受け入れ基準を人の手で確かめる` に固定する。orchestrator はこの末尾で人手検証 Issue を見分け、エスカレーションの継続判定から外す
 - `#N の CI 失敗` を含めない。人手検証ではループを止めないため
 - `scope` は全元 Issue で同じときだけ付ける
 
