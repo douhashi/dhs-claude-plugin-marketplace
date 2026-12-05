@@ -95,6 +95,10 @@ dhs-claude-plugin-marketplace/
 │   │   │       └── roadmap-triage.md
 │   │   ├── update-doc/
 │   │   │   └── SKILL.md
+│   │   ├── verify/
+│   │   │   ├── SKILL.md
+│   │   │   └── templates/
+│   │   │       └── result.md
 │   │   └── ...
 │   ├── agents/
 │   │   ├── orchestrator.md
@@ -115,6 +119,7 @@ dhs-claude-plugin-marketplace/
 │   │   ├── implementation-result.md
 │   │   ├── qa-result.md
 │   │   ├── blocked.md
+│   │   ├── verification.md
 │   │   ├── roadmap-pr.md
 │   │   └── completion-report.md
 │   ├── scripts/               # スキル・エージェントが共有するシェルスクリプト

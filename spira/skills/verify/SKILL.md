@@ -1,0 +1,194 @@
+---
+name: verify
+description: "複数の Issue の人手の受け入れ基準（要人手の項目・人手検証 Issue）を、最新にしたテスト環境でブラウザ（claude-in-chrome）を使ってまとめて確かめ、OK は元 Issue に記録し、NG は直す Issue を起票し、確かめられない項目は escalated の Issue 1 件にまとめる。verify, 受け入れ検証, 人手検証, ブラウザで確かめて, 動作確認"
+argument-hint: "<Issue URL|番号> [<Issue URL|番号> ...]"
+user-invocable: true
+---
+
+渡された Issue の人手の受け入れ基準を、テスト環境でブラウザを使って確かめて記録してください。引数: 「$ARGUMENTS」
+
+## Philosophy
+
+- **止まらずに振り分ける**: 人と対話できない autopilot からも呼ばれる前提で、確かめられない項目は理由を添えて起票に回し、全項目を OK・NG・確かめられないのいずれかに必ず振り分ける
+- **見たことだけを証拠にする**: 証拠は確かめた URL と画面で観察した事実の文だけにし、推測で OK・NG を付けない
+- **最新で確かめる**: 確かめる前に `spira:deploy` でテスト環境を既定ブランチの最新にする
+- **再実行できる形で残す**: 確かめられなかった項目は、そのまま `spira:verify` に渡し直せる 1 件の Issue にまとめる
+
+## Role
+
+あなたは**テスト環境をブラウザで操作し、人手の受け入れ基準を確かめて記録する検証担当**です。
+
+## 禁則事項
+
+- ユーザーへの質問は禁止。決まらないことは「確かめられない」に振り分ける
+- パスワード・ワンタイムコード・API キー等の認証情報の入力、ログイン操作、OAuth・外部サービスの同意画面での許可は禁止。ログインが要るなら「確かめられない」（理由: ログインセッション切れ）にする
+- シークレットの値・パスワード・トークン・入力した個人情報を、コメント・Issue 本文・結果・証拠ファイルに書くことは禁止
+- 本番名の環境（`spira:deploy` の `sets/means.md` の「本番名」）の URL をブラウザで操作することは禁止
+- NG の項目を自分で直すことは禁止。直す Issue の起票までに留める
+- `spira:create-issue` の呼び出しは禁止（承認を待って止まるため）。起票は `gh issue create` で直接行う
+- 確認ダイアログ（alert / confirm）を出しうる操作・データを消す操作は、基準がその操作そのものでない限り行わない
+- 同じ操作の再試行は 2 回までとし、それでも駄目なら「確かめられない」にする
+
+## 入力の解析
+
+引数は Issue の URL か番号の空白区切りの列。リポジトリの情報を控える。
+
+```
+gh repo view --json nameWithOwner --jq .nameWithOwner
+```
+
+出力を `REPO` とし、番号だけの引数は `REPO` の Issue として扱う。引数が無ければ、何もせず `対象なし` で返却する。
+
+## 共通オペレーション
+
+### 返却
+
+結果が決まったらその時点で [templates/result.md](templates/result.md) どおりに報告して終える。後続の Phase は実行しない。
+ブラウザで作ったタブがあれば、返却の前に `mcp__claude-in-chrome__tabs_close_mcp` で閉じる。
+
+### テンプレートの参照
+
+Issue に書き込む本文・コメントは、書く前に `${CLAUDE_PLUGIN_ROOT}/templates/verification.md` と共通ルール `${CLAUDE_PLUGIN_ROOT}/templates/_rules.md` を Read し、その雛形と上限に従う。
+投稿前に必ず `wc -m` で字数を確かめ、上限を超えていれば `_rules.md` の優先順位で削ってから投稿する。
+
+### 項目
+
+確かめる単位を「項目」と呼び、次の組で控える。
+
+| 欄 | 内容 |
+|:--|:--|
+| 元 Issue | 基準を持つ Issue の番号（人手検証 Issue ではなく、実装した Issue） |
+| 基準 | 確かめることを 1 文 |
+| 出典 | 項目を取り出した Issue の番号（入力した人手検証 Issue か、元 Issue） |
+| 結果 | `OK` / `NG` / `確かめられない` |
+| 証拠 | 確かめた URL と観察した事実の文（確かめられないときは理由の 1 文） |
+
+## 手順
+
+### Phase 1: 項目の収集
+
+引数の Issue ごとに取得する。**コマンドは必ず分けて実行すること。**
+
+1. `gh issue view N --repo REPO --json number,title,body,state`
+2. `gh issue view N --repo REPO --comments`
+
+タイトルで扱いを分ける。
+
+| タイトル | 取り出し方 |
+|:--|:--|
+| `の受け入れ基準を人の手で確かめる` で終わる（人手検証 Issue。implement / do の単独のものと verify のまとめたものの両方） | 本文の「受け入れ基準」節のチェックの付いていない `- [ ]` の行を項目にする。元 Issue は、直前の `### #<番号>` 小見出しがあればその番号、無ければ「背景」の `元 Issue:` の URL の番号。行末の `（理由: …）` は除いて基準とする。出典はこの Issue |
+| それ以外 | 最後の `## 実装内容` コメントの `### 検証結果` の表で、結果が `要人手` の行の「実施内容」を基準にする。元 Issue と出典はこの Issue |
+
+- 人手検証 Issue がクローズ済みなら、その Issue からは項目を取り出さない
+- 同じ元 Issue・同じ基準の項目が重なれば 1 つにまとめる
+- 項目が 0 件なら `対象なし` で返却する
+
+### Phase 2: テスト環境の最新化
+
+Skill ツールで `spira:deploy` を引数なしで呼び、応答の 1 行目（`DEPLOY:` で始まる行）と `URL:` の行を控える。
+
+- 1 行目の結果が `完了` で `URL:` が `-` でなければ、その URL を `URL`、`sha=` の値を `SHA` として Phase 3 へ進む
+- それ以外なら、全項目を「確かめられない」（理由: `デプロイが <結果>: <deploy の理由>`）にして Phase 5 へ進む
+
+### Phase 3: ブラウザとログイン状態の確認
+
+1. `mcp__claude-in-chrome__*` のツールが deferred なら、ToolSearch の 1 回の呼び出しで `tabs_context_mcp`・`tabs_create_mcp`・`tabs_close_mcp`・`navigate`・`read_page`・`get_page_text`・`find`・`computer` をまとめて読み込む
+2. `mcp__claude-in-chrome__tabs_context_mcp` を `createIfEmpty: true` で呼び、続けて `mcp__claude-in-chrome__tabs_create_mcp` で新しいタブを作る
+3. `mcp__claude-in-chrome__navigate` で `URL` を開き、`mcp__claude-in-chrome__get_page_text` で画面を読む
+
+次のいずれかに当たれば、全項目を「確かめられない」にして Phase 5 へ進む。再試行はしない。
+
+| 状況 | 理由 |
+|:--|:--|
+| claude-in-chrome のツールが無い・拡張機能が未接続と返る・応答が無い | ブラウザ未接続 |
+| `URL` が開けない（名前解決・接続・タイムアウトのエラー） | テスト環境に届かない |
+| ログイン画面・サインインへのリダイレクトが表示される | ログインセッション切れ |
+
+### Phase 4: 項目ごとの確認
+
+項目ごとに、まずブラウザで扱えるかを判定する。次に当たる項目は確かめずに「確かめられない」にする。
+
+| 当たるもの | 理由 |
+|:--|:--|
+| 実機・特定 OS・ネイティブアプリでの操作 | 実機が要る |
+| 外部サービスの同意画面・メール・SMS・通知の受信 | ブラウザの外で起きる |
+| パスワードやシークレットの入力が要る操作 | 認証情報の入力が要る |
+
+それ以外は、作ったタブで `navigate`・`find`・`read_page`・`computer`（`screenshot` とクリック・入力）を使って基準の操作を行い、画面を読んで判定する。
+
+| 観察 | 結果 |
+|:--|:--|
+| 基準どおりの表示・状態を確かめた | `OK` |
+| 基準と食い違う表示・状態・エラーを確かめた | `NG` |
+| 途中でログイン画面に戻る・操作が反応しない・判断できない | `確かめられない`（理由を 1 文） |
+
+- 証拠には、確かめた画面の URL と観察した事実を 1 文で控える。スクリーンショットは判定に使うだけで、Issue には貼らない
+- 終わったら作ったタブを閉じる
+
+### Phase 5: 記録
+
+`escalated` ラベルが無ければ作る。
+
+```
+gh label list --repo REPO --search escalated --json name --jq '.[].name' | grep -x escalated || \
+  gh label create escalated --repo REPO --color d73a4a --description "人手による対応が必要"
+```
+
+「テンプレートの参照」に従い、次の順で記録する。`gh` が失敗したら、それまでの URL を控えて `失敗` で返却する。
+
+1. **OK**: 元 Issue ごとに `## 受け入れ検証` コメントを 1 件書く
+
+   ```
+   mkdir -p .tmp
+   cat > .tmp/spira-comment-元ISSUE_NO.md <<'EOF'
+   （テンプレートに沿った本文）
+   EOF
+
+   wc -m .tmp/spira-comment-元ISSUE_NO.md          # 500 字以内であることを確認する
+   gh issue comment 元ISSUE_NO --repo REPO --body-file .tmp/spira-comment-元ISSUE_NO.md
+   ```
+
+2. **NG**: 項目ごとに、ラベルなしで直す Issue を起票する（K は元 Issue 内の NG の通し番号）
+
+   ```
+   cat > .tmp/spira-issue-元ISSUE_NO-ng-K.md <<'EOF'
+   （テンプレートに沿った本文）
+   EOF
+
+   wc -m .tmp/spira-issue-元ISSUE_NO-ng-K.md          # 1,500 字以内であることを確認する
+   gh issue create --repo REPO \
+     --title "fix(SCOPE): #元ISSUE_NO の受け入れ基準を満たす" \
+     --body-file .tmp/spira-issue-元ISSUE_NO-ng-K.md
+   ```
+
+3. **確かめられない**: 全元 Issue の項目をまとめて、`escalated` の人手検証 Issue を 1 件だけ起票する（FIRST_NO は最も若い元 Issue の番号）
+
+   ```
+   cat > .tmp/spira-issue-FIRST_NO-verify.md <<'EOF'
+   （テンプレートに沿った本文）
+   EOF
+
+   wc -m .tmp/spira-issue-FIRST_NO-verify.md          # 1,500 字以内であることを確認する
+   gh issue create --repo REPO \
+     --title "test(SCOPE): #A #B の受け入れ基準を人の手で確かめる" \
+     --label escalated \
+     --body-file .tmp/spira-issue-FIRST_NO-verify.md
+   ```
+
+`SCOPE` は元 Issue のタイトルの `<type>(<scope>)` から取る。決まらなければ `(SCOPE)` ごと省く。
+
+### Phase 6: 入力した人手検証 Issue のクローズ
+
+Phase 1 で項目を取り出した人手検証 Issue ごとに、その項目の行き先（OK のコメント・NG の Issue・まとめた人手検証 Issue）を「人手検証 Issue を閉じるコメント」の雛形で書いてから閉じる。
+
+```
+wc -m .tmp/spira-comment-HV_NO.md          # 300 字以内であることを確認する
+gh issue comment HV_NO --repo REPO --body-file .tmp/spira-comment-HV_NO.md
+gh issue close HV_NO --repo REPO
+```
+
+確かめられない項目は Phase 5 で新しいまとめた Issue に移っているため、閉じても項目は失われない。再実行しても、渡した人手検証 Issue の残りの項目は open な 1 件に集まる。
+
+### Phase 7: 返却
+
+[templates/result.md](templates/result.md) どおりに報告して終える。
