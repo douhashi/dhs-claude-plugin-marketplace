@@ -52,6 +52,12 @@ dhs-claude-plugin-marketplace/
 │   │   │       └── issue-plan.md
 │   │   ├── decide/
 │   │   │   └── SKILL.md
+│   │   ├── deploy/
+│   │   │   ├── SKILL.md
+│   │   │   ├── sets/          # 判断の材料（手段の探索・認証・実行・確かめ方）
+│   │   │   │   └── means.md
+│   │   │   └── templates/
+│   │   │       └── result.md
 │   │   ├── do/
 │   │   │   └── SKILL.md
 │   │   ├── explain/
