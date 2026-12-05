@@ -1,11 +1,11 @@
 ---
 name: do
 description: "GitHub Issue に基づいて計画から PR マージまでを一気通貫で自律実行する。do, やって, 進めて"
-argument-hint: "<Issue URL>"
+argument-hint: "<Issue URL> [--defer-manual]"
 user-invocable: true
 ---
 
-GitHub Issue $ARGUMENTS について、計画 → 実装 → PR 作成 → CI 監視・マージまでを単一フローで実行してください。
+GitHub Issue ISSUE_URL について、計画 → 実装 → PR 作成 → CI 監視・マージまでを単一フローで実行してください。
 `planned` ラベルが既に付いている場合は計画フェーズをスキップします。
 
 ## Philosophy
@@ -19,11 +19,17 @@ GitHub Issue $ARGUMENTS について、計画 → 実装 → PR 作成 → CI �
 
 ## 入力の解析
 
-引数として渡された Issue URL から以下の変数を抽出してください。
+引数（`$ARGUMENTS`）から以下の変数を抽出してください。`--defer-manual` は Issue URL の前後どちらに置いてもよい。
 
 ```
-ISSUE_URL="$ARGUMENTS"
-# 例: https://github.com/octocat/hello-world/issues/42
+# 例: https://github.com/octocat/hello-world/issues/42 --defer-manual
+DEFER_MANUAL=false
+for ARG in $ARGUMENTS; do
+  case "$ARG" in
+    --defer-manual) DEFER_MANUAL=true ;;
+    *) ISSUE_URL="$ARG" ;;
+  esac
+done
 OWNER=$(echo "$ISSUE_URL" | sed -E 's|.*/([^/]+)/[^/]+/issues/[0-9]+$|\1|')
 REPOSITORY=$(echo "$ISSUE_URL" | sed -E 's|.*/([^/]+)/issues/[0-9]+$|\1|')
 ISSUE_NO=$(echo "$ISSUE_URL" | grep -oE '[0-9]+$')
@@ -35,6 +41,7 @@ ISSUE_NO=$(echo "$ISSUE_URL" | grep -oE '[0-9]+$')
 | `OWNER` | リポジトリオーナー |
 | `REPOSITORY` | リポジトリ名 |
 | `ISSUE_NO` | ブランチ名・コミットメッセージ・PR タイトルなど番号が必要な箇所 |
+| `DEFER_MANUAL` | `true` なら Phase 5 で人手検証 Issue を起票せず、`## 完了報告` に後回しの行を書く（既定 `false`） |
 
 ## 共通オペレーション
 
@@ -271,7 +278,7 @@ Issue コメントに記録されている実装計画（見出し: `## 実装�
      git branch -D impl-ISSUE_NO
      ```
    - Issue の `## 人手対応待ち` を示し、値を設定した後に同じ Issue で再実行すれば Phase 2 から再開できるとユーザーに報告する
-3. implementer の `### 検証結果` に結果が `要人手` の行があっても、止める理由にしない。人の手による検証は開発を止めないものとして扱い、PR 作成からマージまで進めて Phase 5 で人手検証 Issue に切り出す（値が入るまで進まないものは setup の `人手対応待ち` で止まる）
+3. implementer の `### 検証結果` に結果が `要人手` の行があっても、止める理由にしない。人の手による検証は開発を止めないものとして扱い、PR 作成からマージまで進めて Phase 5 で人手検証 Issue に切り出すか、`DEFER_MANUAL` が `true` なら後回しにする（値が入るまで進まないものは setup の `人手対応待ち` で止まる）
 4. 「設計判断が必要な論点」が「なし」でなければ Phase 2.5 に進む。「なし」であれば Phase 3 に進む
 
 ### Phase 2.5: 設計判断（PO エージェント・実装フェーズ）
@@ -392,7 +399,7 @@ qa の返答の 1 行目で分岐する。
 
 ### Phase 5: 完了報告
 
-`## 実装内容` の検証結果に `要人手` の行があれば、`## 完了報告` の前に `escalated` ラベル付きの人手検証 Issue を 1 件起票する。`要人手` の行が無ければ起票しない。
+`## 実装内容` の検証結果に `要人手` の行があり `DEFER_MANUAL` が `false` なら、`## 完了報告` の前に `escalated` ラベル付きの人手検証 Issue を 1 件起票する。`要人手` の行が無いとき、または `DEFER_MANUAL` が `true` のときは起票しない（後者は `## 完了報告` に後回しの行を書く）。
 タイトルと本文は `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の「人手検証 Issue のタイトル」「人手検証 Issue の本文」節に従い、本文は **1,500 字以内**とする。
 
 ```

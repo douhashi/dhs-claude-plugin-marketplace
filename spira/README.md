@@ -97,8 +97,8 @@ git リポジトリでない場合やリモート・`gh` 認証が無い場合�
    - **既存の Open Issue との照合** — Open Issue を本文まで読み、依存（`#N`）・逆向きの依存・重複を洗い出す
 2. **提示と承認** — 作成予定 Issue を一覧表で提示し、承認を待つ
 3. **本文の作成** — `templates/issue-body.md` に沿って本文を書き、`wc -m` で 1,500 字以内を確認
-4. **起票** — 承認された表の全行を、表の順に `gh issue create` で作成。依存がある行は `--blocked-by` で GitHub の Blocked by を付ける
-5. **報告** — 1 行 1 件で URL を提示（依存を付けた Issue は依存先を添える）
+4. **起票** — 承認された表の全行を、表の順に `gh issue create` で作成。依存がある行は `--blocked-by` で GitHub の Blocked by を付ける。同じ回の Issue を指す本文の参照（目印 `{{行 N}}`）は起票の順に実番号へ置き換え、全行の起票後に残った分を `gh issue edit` で置き換える
+5. **報告** — 1 行 1 件で URL を提示（依存を付けた Issue は依存先を、本文の参照を置き換えた Issue はその旨を添える）
 
 承認段階で提示するのは次の表だけです。本文の全文は、ユーザーが求めた Issue の分だけ提示します。
 
@@ -320,7 +320,7 @@ Issue にせず、「先に決着が必要な論点」として表の下に挙�
 /spira:plan https://github.com/owner/repo/issues/42
 ```
 
-### `/spira:implement <Issue URL>`
+### `/spira:implement <Issue URL> [--defer-manual]`
 
 `planned` 済みの Issue に対して実装サイクルを実行します。
 
@@ -335,19 +335,22 @@ Issue にせず、「先に決着が必要な論点」として表の下に挙�
    - 上限を超えたとき・修正で解消できない理由でマージできない（`マージ不可`）ときは `escalated` ラベル付きでフォローアップ Issue を起票して終了
 5. **完了報告** — Issue への最終レポート
    - 人の手でしか確かめられない受け入れ基準（`## 実装内容` の検証結果が `要人手`）があっても止まらずにマージまで進め、ここで `escalated` ラベル付きの人手検証 Issue（`test(<scope>): #N の受け入れ基準を人の手で確かめる`）を 1 件起票する。シークレット未設定のように値が入るまで進まないものは、従来どおり `## 人手対応待ち` で止まる
+   - `--defer-manual`（Issue URL の前後どちらでもよい）を付けると、人手検証 Issue を起票せずに `## 完了報告` へ `- 人手検証（後回し）:` で始まる行（`## 実装内容` への参照付き）を残す。引数なしの振る舞いは変わらない
 
 ```bash
 /spira:implement https://github.com/owner/repo/issues/42
+/spira:implement https://github.com/owner/repo/issues/42 --defer-manual
 ```
 
-### `/spira:do <Issue URL>`
+### `/spira:do <Issue URL> [--defer-manual]`
 
 計画から PR マージまでを単一フローで実行します。`planned` ラベルがあれば計画フェーズをスキップして実装から開始します。
 作業するワークツリーの決め方は `spira:implement` と同じです（本体以外のワークツリーで起動すると、起動元のワークツリーとブランチで作業します）。
-人の手でしか確かめられない受け入れ基準の扱い（マージ後に人手検証 Issue を起票する）も `spira:implement` と同じです。
+人の手でしか確かめられない受け入れ基準の扱い（マージ後に人手検証 Issue を起票する。`--defer-manual` で起票を後回しにする）も `spira:implement` と同じです。
 
 ```bash
 /spira:do https://github.com/owner/repo/issues/42
+/spira:do https://github.com/owner/repo/issues/42 --defer-manual
 ```
 
 ### `/spira:pick`
