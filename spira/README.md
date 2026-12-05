@@ -307,6 +307,32 @@ Issue にせず、「先に決着が必要な論点」として表の下に挙�
 
 手段の探し方・認証の確かめ方・実行と待ち方のコマンドは `skills/deploy/sets/means.md`、結果の書式は `skills/deploy/templates/result.md` で定義しています。
 
+### `/spira:verify <Issue URL|番号> [...]`
+
+複数の Issue の人手の受け入れ基準を、最新にしたテスト環境でブラウザ（claude-in-chrome）を使ってまとめて確かめます。
+人に質問せず、ログイン・パスワードの入力をしないため、autopilot の中からも呼べます。
+
+1. **項目の収集** — 人手検証 Issue（`…の受け入れ基準を人の手で確かめる`）は本文の受け入れ基準を、それ以外は `## 実装内容` の検証結果の `要人手` の行を項目にする
+2. **テスト環境の最新化** — `spira:deploy` を呼ぶ。`完了` 以外なら全項目を確かめられないにする
+3. **ブラウザとログイン状態の確認** — 拡張機能が未接続・テスト環境に届かない・ログイン画面が出るなら全項目を確かめられないにする
+4. **項目ごとの確認** — 実機・外部の同意画面・メールの受信などブラウザで扱えないものは確かめずに振り分け、それ以外を画面で確かめる
+5. **記録** — 下の表のとおり記録する
+6. **クローズ** — 入力した人手検証 Issue に行き先を書いて閉じる
+7. **返却** — 1 行目が `VERIFY:` の結果を返す
+
+| 結果 | 記録 |
+|:--|:--|
+| OK | 元 Issue ごとに `## 受け入れ検証` コメント（確かめた URL と観察した事実） |
+| NG | 項目ごとに `fix(<scope>): #N の受け入れ基準を満たす` を起票（ラベルなし） |
+| 確かめられない | 全元 Issue をまとめて `test(<scope>): #A #B の受け入れ基準を人の手で確かめる` を 1 件起票（`escalated`）。再ログイン後にこの Issue を渡すと確かめ直せる |
+
+```bash
+/spira:verify 42 45
+/spira:verify https://github.com/owner/repo/issues/51
+```
+
+Issue に書くタイトル・本文・コメントの書式は `templates/verification.md`、結果の書式は `skills/verify/templates/result.md` で定義しています。
+
 ### `/spira:plan <Issue URL>`
 
 指定した GitHub Issue について実装計画を作成します。`planned` ラベルが付与済みの場合はスキップします。
@@ -515,7 +541,10 @@ spira/
 │   ├── sync-roadmap/      # ロードマップを Issue の現状に合わせる
 │   │   ├── SKILL.md
 │   │   └── templates/     # 未記載 Issue の一覧のテンプレート
-│   └── update-doc/        # ドキュメント更新・PR・マージ
+│   ├── update-doc/        # ドキュメント更新・PR・マージ
+│   └── verify/            # 人手の受け入れ基準をブラウザでまとめて確かめる
+│       ├── SKILL.md
+│       └── templates/     # 結果の書式
 ├── agents/
 │   ├── planner.md         # 計画エージェント
 │   ├── implementer.md     # 実装エージェント
@@ -533,6 +562,7 @@ spira/
 │   ├── implementation-result.md
 │   ├── qa-result.md
 │   ├── blocked.md         # 人手対応待ち
+│   ├── verification.md    # 受け入れ検証・NG の Issue・まとめた人手検証 Issue（verify）
 │   ├── roadmap-pr.md      # ロードマップの行・追加位置・整合の規則・PR（sync-roadmap / orchestrator 共通）
 │   └── completion-report.md
 ├── scripts/
@@ -558,6 +588,8 @@ spira が Issue に書き込む本文・コメントは、`templates/` 配下の
 | `## 完了報告` | 500 字 |
 | 人手検証 Issue 本文 | 1,500 字 |
 | `## 人手対応待ち` | 300 字 |
+| `## 受け入れ検証` | 500 字（人手検証 Issue を閉じるときは 300 字） |
+| NG の Issue 本文 / まとめた人手検証 Issue 本文 | 1,500 字 |
 
 PO 判断の反映や CI 修正は**差分のみ**を記録し、実装計画・実装内容の全文再掲は行いません。
 上限を変更する場合は `templates/_rules.md` と各テンプレートを更新してください。

@@ -301,8 +301,8 @@ gh issue list --repo REPO --label escalated --state all --limit 200 --json numbe
   --jq '[.[] | select(.createdAt > "開始" and (.title | endswith("の受け入れ基準を人の手で確かめる")))]'
 ```
 
-- タイトルの末尾は `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の「人手検証 Issue のタイトル」節の書式で絞る（CI 修正打ち切りの `#N の CI 失敗を解消する` はこの末尾で落ちる）
-- 元 Issue はタイトルの `#<番号>` から取り、確かめることは本文の「受け入れ基準」を読んで 1 行に要約する
+- タイトルの末尾は `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の「人手検証 Issue のタイトル」節の書式で絞る（CI 修正打ち切りの `#N の CI 失敗を解消する` はこの末尾で落ちる）。verify がまとめた人手検証 Issue（`${CLAUDE_PLUGIN_ROOT}/templates/verification.md`）も同じ末尾で拾う
+- 元 Issue はタイトルの `#<番号>` をすべて取り（verify がまとめたものは複数）、確かめることは本文の「受け入れ基準」を読んで 1 行に要約する
 - ループ中に人が閉じたものも起票されたものに含めるため、`CLOSED` も載せて状態を添える
 - 0 件なら節を出さない
 
