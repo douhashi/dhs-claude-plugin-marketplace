@@ -39,6 +39,7 @@ allowed-tools: Read, Grep, Glob, Bash, Write
 - 結合試験・統合テスト・E2E テストなどテストのみを目的とした単独 Issue の作成は禁止。テストは各機能 Issue の受け入れ基準に含める
 - テンプレートに無いセクションの追加は禁止。上限字数を超えた本文の投稿も禁止
 - 依存を本文（`depends on #N` / `blocked by #N` / `#N の完了後` 等）に書くことは禁止。依存は GitHub の Blocked by だけで表す
+- 表の `#`・`行 N`・「Issue N」の仮番号や目印 `{{行 N}}` を、投稿された本文に残すことは禁止。同じ回に起票した Issue の参照は実番号 `#N` に置き換える
 
 ## 入力の解析
 
@@ -102,19 +103,32 @@ Phase 1.5 で逆向きの依存・重複を見つけた場合は、同テンプ�
 ### Phase 4: Issue 作成
 
 承認された表の**全行**を、**表の `#` の順**に起票する。タイトルは表に出したものをそのまま使う。
-本文を一時ファイルに書き出し、**投稿前に `wc -m` で字数を確認**してから `gh issue create` で作成する。
+本文を行ごとの一時ファイル `.tmp/spira-issue-new-<行番号>.md` に書き出し、**投稿前に `wc -m` で字数を確認**してから `gh issue create` で作成する。
+本文で同じ回に起票する Issue を参照する箇所は、`issue-body.md` の「注意」どおり目印 `{{行 N}}` で下書きし、起票前に起票済みの行を指す目印を `#<実番号>` に置き換える。
 依存がある行は、依存列の `行 N` を起票済みの Issue 番号に置き換え、`#N` と合わせて `--blocked-by` に渡す。
 全行を起票したら、承認された逆向きの依存を既存の Open Issue に付ける（下の REST API で、`<番号>` を既存の Issue、依存先を起票した Issue にする）。
 
 ```
 mkdir -p .tmp
-cat > .tmp/spira-issue.md <<'EOF'
-（テンプレートに沿った本文）
+cat > .tmp/spira-issue-new-1.md <<'EOF'
+（テンプレートに沿った本文。行 2 の参照は {{行 2}} と書く）
 EOF
 
-wc -m .tmp/spira-issue.md          # 1,500 字以内であることを確認する
-gh issue create --title "feat(spira): 論点テーブルに状態列を追加する" --body-file .tmp/spira-issue.md
-gh issue create --title "feat(spira): 論点の状態で表を絞り込む" --body-file .tmp/spira-issue.md --blocked-by 12,57
+wc -m .tmp/spira-issue-new-1.md          # 1,500 字以内であることを確認する
+gh issue create --title "feat(spira): 論点テーブルに状態列を追加する" --body-file .tmp/spira-issue-new-1.md
+sed -i 's/{{行 1}}/#12/g' .tmp/spira-issue-new-2.md   # 起票済みの行 1（#12）を指す目印を置き換える
+wc -m .tmp/spira-issue-new-2.md
+gh issue create --title "feat(spira): 論点の状態で表を絞り込む" --body-file .tmp/spira-issue-new-2.md --blocked-by 12,57
+```
+
+全行を起票したら、目印が残っている本文（先に起票した行が後の行を参照している本文）の目印を `#<実番号>` に置き換え、`wc -m` で字数を確かめ直してから本文を更新する。
+最後に、起票した全 Issue の本文に目印が残っていないことを確かめる（何も出力されなければよい）。
+
+```
+sed -i 's/{{行 2}}/#13/g' .tmp/spira-issue-new-1.md
+wc -m .tmp/spira-issue-new-1.md
+gh issue edit 12 --body-file .tmp/spira-issue-new-1.md
+gh issue view <番号> --json body --jq .body | grep -n '{{行'
 ```
 
 起票したら、依存を付けた Issue ごとに設定されたことを確かめる。
@@ -145,10 +159,10 @@ Blocked by を付けられなかった Issue は、Phase 5 の報告でその旨
 
 ### Phase 5: 報告
 
-作成した Issue を 1 行 1 件で提示する。本文の再掲はしない。依存を付けた Issue は末尾に `（blocked by #N, #M）` を添える。
+作成した Issue を 1 行 1 件で提示する。本文の再掲はしない。依存を付けた Issue は末尾に `（blocked by #N, #M）` を、起票後に `gh issue edit` で本文の参照を置き換えた Issue は末尾に `（本文の参照を置換）` を添える。
 既存の Open Issue に逆向きの依存を付けた場合は、その Issue も同じ形で 1 行ずつ続ける。
 
 ```
-#12 feat(spira): 論点テーブルに状態列を追加する — https://github.com/owner/repo/issues/12
+#12 feat(spira): 論点テーブルに状態列を追加する — https://github.com/owner/repo/issues/12（本文の参照を置換）
 #13 feat(spira): 論点の状態で表を絞り込む — https://github.com/owner/repo/issues/13（blocked by #12, #57）
 ```
