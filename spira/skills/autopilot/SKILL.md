@@ -25,6 +25,7 @@ allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-
 ## 禁則事項
 
 - Issue の選択・計画・実装・PR 作成を自分で行うことは禁止
+- `pending` ラベルを付けることは禁止（付けるのは人の指示を受けたときだけ）
 - シークレットの値を出力・ファイル・Issue に書くことは禁止（扱うのは変数名とプレースホルダか否かだけ）
 - 既に値が入っているシークレット（Infisical・`.env` とも）を上書きすることは禁止
 - 必要なシークレットが 0 件なのに Infisical を検査・案内することは禁止
@@ -153,11 +154,11 @@ Orca のライン（ブランチ `*/impl-N`）のワークツリーは削除せ�
    gh issue list --repo REPO --state open --limit 200 --json number,title,labels,body,url
    ```
 3. 次を把握する（Phase 4 の整理と Phase 6 の着手見込み表に使う）
-   - `spira:pick` の優先順（ロードマップの未完了行 → 番号が若い順）で先頭から並べた Issue。`escalated` Issue は自走の対象外として分けておく
+   - `spira:pick` の優先順（ロードマップの未完了行 → 番号が若い順）で先頭から並べた Issue。`escalated` Issue は自走の対象外として分けておく。`pending` Issue は無いものとして扱い、並べない
    - 各 Issue の依存（GitHub の Blocked by（`gh issue view <番号> --json blockedBy`）、ロードマップの `[dep #N]`、本文の `depends on #N` / `blocked by #N` / `#N の完了後`（Blocked by が無い古い Issue のため））
    - 着手見込みの Issue の `## 実装計画` コメント（`gh issue view <番号> --repo REPO --json comments --jq '.comments[] | select(.body | startswith("## 実装計画")) | .body'`。3-2 の洗い出しに使う。無ければ本文だけを使う）
    - 「ほかのループが担当している Issue」（共通オペレーションのスクリプトで列挙する）。着手見込みからは外し、Phase 6 の着手見込み表に `🔒 <ループ名>` として載せる
-   - `escalated` 以外で、ほかのループが担当していない Open Issue が 0 件なら「対応すべき Issue がありません」と伝えて終了する
+   - `escalated` / `pending` 以外で、ほかのループが担当していない Open Issue が 0 件なら「対応すべき Issue がありません」と伝えて終了する
    - 優先順は、Phase 4 でずれを直した後のロードマップで改めて確定させる
 
 ### Phase 3: 前提条件の検査
