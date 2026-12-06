@@ -13,12 +13,12 @@
 ラインは人と対話できないため、Orca が起動する claude は権限確認なし（`--dangerously-skip-permissions`）で走る設定を前提とする。
 まとめて検証の `spira:verify` はメインセッションで走るため、メインセッションは `claude --chrome` で起動していることを前提とする（ラインには要らない）。
 
-0. 始めに（`/clear` の後も）`orca orchestration run-current --json` で Run が紐付いているかを確かめ、無ければ `orca orchestration run-create --objective "spira autopilot {{REPO}}" --json` で作る。Run の ID を覚えておく
+0. 始めに（`/clear` の後も）`orca orchestration run-current --json` で Run が紐付いているかを確かめ、無ければ `orca orchestration run-create --objective "spira autopilot {{REPO}} {{SLUG}}" --json` で作る。Run の ID を覚えておく
 1. Agent ツールで `subagent_type: "spira:orchestrator"` を起動する
-   - prompt: `{{ROOT}}/.tmp/spira-autopilot/context.md に従い、見回りを 1 回行って進捗レポートを返してください。`
+   - prompt: `{{DIR}}/context.md に従い、見回りを 1 回行って進捗レポートを返してください。`
 2. 返ってきた進捗レポートを**手を加えずに**ユーザーへ表示する（`LAUNCH:` 行・`VERIFY:` 行と最終行の `NEXT:` 行は除く）
 3. `LAUNCH: <N> <Issue URL>` 行ごとに、ラインを起動する
-   - ライン指示: `{{ROOT}}/.tmp/spira-autopilot/context.md の「ライン規約」と「Orca ラインの終わり方」を Read して従ったうえで、spira:do スキルを引数 "<Issue URL> --defer-manual" で実行し、最後まで進めてください。`
+   - ライン指示: `{{DIR}}/context.md の「ライン規約」と「Orca ラインの終わり方」を Read して従ったうえで、spira:do スキルを引数 "<Issue URL> --defer-manual" で実行し、最後まで進めてください。`
    - `orca worktree list --repo path:{{ROOT}} --json` に表示名 `impl-<N>` のワークツリーが無ければ新しく作り、あれば（⚠️ の再試行）その `path` を `<WT>` として使う。
      `--repo` を外したり `name:impl-<N>` で指したりしない（別リポジトリにも同名の `impl-<N>` があり得るため。ワークツリーは常に `path:` で指す）
 
@@ -72,7 +72,7 @@ orca orchestration check --wait --types "worker_done,escalation,question" --time
 
 ### `.done` の書き方
 
-`{{ROOT}}/.tmp/spira-autopilot/lines/<N>.done` を次の形で書く。Orca のラインにはサブエージェントの usage が無いため、`agentId`・`tokens`・`tool_uses`・`duration_ms` は `—` にする。
+`{{DIR}}/lines/<N>.done` を次の形で書く。Orca のラインにはサブエージェントの usage が無いため、`agentId`・`tokens`・`tool_uses`・`duration_ms` は `—` にする。
 
 ```
 agentId: —

@@ -429,21 +429,35 @@ URL: <url>
 4. **ロードマップの整理** — `spira:sync-roadmap` を呼び出し、Issue の状態とずれたチェック状態・完了行の置き場所を直す PR と、
    ユーザーと決めた未記載 Open Issue を載せる PR をマージする。載せないと決まったものは今回のループの対象外として記録する
    （ロードマップが無い場合は整理を飛ばし、着手順は番号順になる）
-5. **書き出し** — `.tmp/spira-autopilot/context.md`（ルール・進め方）と `state.md`（状態）。
+5. **書き出し** — `.tmp/spira-autopilot/<ループ名>/context.md`（ルール・進め方）と `state.md`（状態）。
    「メインセッションの進め方」は `ORCA_PANE_KEY` の有無で、サブエージェント版か Orca 版を書き出す
 6. **案内** — ループ前の `bypassPermissions` と `--chrome` での起動（`claude --chrome --permission-mode bypassPermissions`）と、`/clear` 後に実行するプロンプトを提示
 
 ```bash
-/spira:autopilot              # 最大 5 ライン
+/spira:autopilot              # ループ名 main・最大 5 ライン
 /spira:autopilot --lines 3    # 最大 3 ライン
+/spira:autopilot auth         # ループ名 auth（別のセッションで並べて回す）
 # → /clear してから:
-# .tmp/spira-autopilot/context.md を読み、「メインセッションの進め方」に従って自走開発の見回りを続けてください。
+# .tmp/spira-autopilot/<ループ名>/context.md を読み、「メインセッションの進め方」に従って自走開発の見回りを続けてください。
 ```
+
+#### ループを並べて回す
+
+ループ名（位置引数。既定 `main`）ごとに `.tmp/spira-autopilot/<ループ名>/` へ状態を分けるため、別のセッションで別のループ名を付ければ自走開発を複数回せます。
+ループ名は範囲を絞らず、どのループも Open Issue 全体から `spira:pick` で選びます。日本語のテーマを渡すと英小文字の名前に直します。
+
+- ほかのループのラインが担当している Issue（ライン表で走行中・ブロッカー表で `未解消`）は、キックオフの着手見込みと orchestrator の投入から外す（`scripts/claimed-issues.sh` で列挙。ほかのループのディレクトリには書き込まない）
+- orchestrator はライン表に担当を書いてから重なりを確かめ直し、同時に同じ Issue を選んだときはループ名が小さいほうが取る
+- ほかのループで 🆘 になった Issue（`#N の CI 失敗` の escalated が Open）は拾わない
+- ループ中に見つかった Issue は、先に表へ載せたループが判定・ロードマップへの追加を受け持ち、ほかのループはその判定を写す
+- ロードマップ PR のブランチは `autopilot/<ループ名>/…`。ループの終わりの整合修正は自分のループの PR だけを統合し、ほかのループが担当している Issue の行は直さない
+- 同じループ名でキックオフし直すと、前回のループを中断したものとして片付ける。走っているループと同じ名前は付けない
+- 以前の版の `.tmp/spira-autopilot/` 直下の状態は、`main` のキックオフで `main/` に移して引き継ぐ
 
 #### ループの仕組み
 
 メインセッションは `spira:orchestrator` を呼んで報告を表示し、報告が指すラインを起動してラインの終了を待つだけを繰り返します。
-状態はすべて `.tmp/spira-autopilot/` にあるため、`/clear` しても続きから再開できます。
+状態はすべて `.tmp/spira-autopilot/<ループ名>/` にあるため、`/clear` しても続きから再開できます。
 
 | 担当 | やること |
 |:--|:--|
@@ -457,7 +471,7 @@ URL: <url>
   - ループ対象の全体像は、対象 Issue 全件を順番・状態・メモの表で毎回末尾に出す
 - ラインはメインセッションの権限モードで走り、人と対話できないため、ループは `bypassPermissions` を前提とする（キックオフの案内で切り替える）
 - `bypassPermissions` でも、複数文をまとめた `bash -c` / `sh -c` は許可待ちになりうるため、context.md の「ライン規約」と `spira:implementer` / `spira:setup` の禁則事項がその形を禁じている
-- サブエージェントのラインでは、メインセッションがラインの完了通知を受けると、agentId・status・usage（トークン・ツール回数・所要時間）を `.tmp/spira-autopilot/lines/N.done` に書く。
+- サブエージェントのラインでは、メインセッションがラインの完了通知を受けると、agentId・status・usage（トークン・ツール回数・所要時間）を `.tmp/spira-autopilot/<ループ名>/lines/N.done` に書く。
   orchestrator はそれを終了の印として回収し、`state.md` の結果表に agentId・セッション ID・トークン・ツール・所要を残す
 - サブエージェントのラインの会話は `<CLAUDE_CONFIG_DIR>/projects/<slug>/<セッション ID>/subagents/agent-<agentId>.jsonl` に記録され、⚠️ / 🆘 の報告にはそのパスが添えられる
 - ⚠️（完了せずに終わった）ラインは、再試行の前に `spira:do` が残した `impl-N` の worktree・ブランチ・未マージ PR を `scripts/clean-line.sh` で片付ける

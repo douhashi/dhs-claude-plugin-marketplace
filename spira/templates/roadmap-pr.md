@@ -87,7 +87,7 @@ Open Issue のうち、ロードマップに載っていないものを着手順
 
 | 項目 | 書式 |
 |:--|:--|
-| ブランチ | `autopilot/roadmap-<見回り番号>` |
+| ブランチ | `autopilot/<ループ名>/roadmap-<見回り番号>`（並べて回すループどうしで重ならないよう、ループ名を入れる） |
 | コミットメッセージ / PR タイトル | `docs(roadmap): #<N> をロードマップに追加する`（複数なら `#<N>, #<M> を…`） |
 
 ### PR 本文
@@ -111,7 +111,7 @@ Open Issue のうち、ロードマップに載っていないものを着手順
 
 | 項目 | 書式 |
 |:--|:--|
-| ブランチ | sync-roadmap: `docs/roadmap-sync` ／ ループ終了時: `autopilot/roadmap-final-sync-<見回り番号>` |
+| ブランチ | sync-roadmap: `docs/roadmap-sync` ／ ループ終了時: `autopilot/<ループ名>/roadmap-final-sync-<見回り番号>` |
 | コミットメッセージ / PR タイトル | `docs(roadmap): ロードマップの状態を現状に合わせる` |
 
 ### PR 本文
@@ -136,7 +136,7 @@ Issue の状態や自走開発の進捗とずれていたロードマップの�
 `ROOT` はリポジトリのルート、`BRANCH` はデフォルトブランチ、`PATH` はルートからのロードマップの相対パス。
 
 ```bash
-RW="$(dirname ROOT)/$(basename ROOT)-roadmap"
+RW="$(dirname ROOT)/$(basename ROOT)-$(printf %s BR | tr / -)"   # ブランチごとに分け、並べて回すループどうしで同じ worktree を取り合わない
 git -C ROOT fetch origin --quiet
 git -C ROOT worktree add -B BR "$RW" origin/BRANCH
 # "$RW/PATH" を編集する（Edit ツール）

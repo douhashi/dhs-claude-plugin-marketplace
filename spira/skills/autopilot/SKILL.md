@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: "開発を自走で回す準備をする。前提条件（人の手による準備＝必要なシークレットと手作業、シークレットの置き場所の Infisical または .env、ループの終わりに受け入れ基準を確かめるテスト環境とブラウザ）を検査し、/clear 後も継続できるループ開発のコンテキストを .tmp に書き出す。autopilot, 自走, ループ開発, 自動で回して"
-argument-hint: "[--lines <ライン数>] [--env <Infisical 環境名>]"
+argument-hint: "[<ループ名>] [--lines <ライン数>] [--env <Infisical 環境名>]"
 disable-model-invocation: true
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-chrome__*
@@ -13,7 +13,8 @@ allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-
 ## Philosophy
 
 - **人の準備物を先に潰す**: 走り出してから止まるより、走る前に止まるほうが安い
-- **セッションに記憶を持たせない**: ループに必要な情報はすべて `.tmp/spira-autopilot/` に書き出す
+- **セッションに記憶を持たせない**: ループに必要な情報はすべて `.tmp/spira-autopilot/<ループ名>/` に書き出す
+- **ループは並べて回せる**: ループごとにディレクトリを分け、ほかのループのラインが担当している Issue には手を出さない
 - **開発は既存スキルに任せる**: Issue の選択は `spira:pick`、開発は `spira:do` が担う。autopilot は段取りだけを行う
 - **着手順を先に決めておく**: 現状とずれたロードマップや、ロードマップに無い Issue では着手順が定まらない。走り出す前に `spira:sync-roadmap` でずれを直し、載せる
 
@@ -30,8 +31,9 @@ allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-
 - ユーザーの選択を待たずに `.env` の代替へ切り替えることは禁止
 - ユーザーが「済み」と答えていない手作業を、そろった準備として扱うことは禁止
 - git に無視されていないファイルにシークレットを書くことは禁止
-- `state.md` のライン表に無い Issue の worktree・ブランチ・PR に触れることは禁止（`state.md` が無いときは `impl-*` を片付けない）
-- 前提条件が欠けたまま `.tmp/spira-autopilot/context.md` を書き出すことは禁止
+- 自分のループ（`$DIR/state.md`）のライン表に無い Issue の worktree・ブランチ・PR に触れることは禁止（`state.md` が無いときは `impl-*` を片付けない）
+- ほかのループのディレクトリ（`$BASE/<ほかのループ名>/`）に書き込むことは禁止（読むだけ）
+- 前提条件が欠けたまま `$DIR/context.md` を書き出すことは禁止
 - ループのプロンプトを案内する前に、自分でループを開始することは禁止
 - `spira:sync-roadmap` を通さずにロードマップを変更することは禁止
 - テスト環境でのログイン操作・認証情報の入力は禁止（ログインはユーザーに促す）
@@ -40,10 +42,15 @@ allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-
 
 | 引数 | 既定値 | 用途 |
 |:--|:--|:--|
+| `<ループ名>`（位置引数） | `main` | ループを見分ける名前（`SLUG`）。状態の置き場所 `.tmp/spira-autopilot/<SLUG>/` になる。自走の範囲は絞らない |
 | `--lines <N>` | `5` | ループで同時に走らせるラインの最大数（`MAX_LINES`）。1 以上の整数 |
 | `--env <名前>` | `.infisical.json` の `defaultEnvironment`、無ければ `dev` | シークレットを検査・作成する Infisical 環境 |
 
 `--lines` が 1 以上の整数でなければ、その旨を伝えて終了する。
+
+`SLUG` は `^[a-z0-9][a-z0-9-]{0,39}$` に合えばそのまま使う。合わなければ（日本語のテーマなど）、意味を表す短い英小文字とハイフンの名前に直して使い、キックオフ報告に元の文言とともに出す。
+`archive` は使わない（`archive-loop` などに直す）。
+同じ `SLUG` で走っているループがあるかは判別できない。並べて回すときは、走っているループと別の名前を付ける（同じ名前のキックオフは、前回のループが中断したものとして片付ける）。
 
 以下の変数を確定させる。`STORE` と `ENV_FILE` は Phase 3 で確定させる（「シークレットの置き場所」を参照）。
 
@@ -51,7 +58,8 @@ allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-
 ROOT=$(git rev-parse --show-toplevel)
 REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 BRANCH=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
-DIR="$ROOT/.tmp/spira-autopilot"
+BASE="$ROOT/.tmp/spira-autopilot"
+DIR="$BASE/SLUG"
 ```
 
 ## 共通オペレーション
@@ -92,6 +100,17 @@ DIR="$ROOT/.tmp/spira-autopilot"
 - `infisical`: `infisical secrets set NAME=__SPIRA_PLACEHOLDER__ --env ENV --silent >/dev/null`
 - `dotenv`: `printf '%s=__SPIRA_PLACEHOLDER__\n' NAME >> "$ROOT/ENV_FILE"`
 
+### ほかのループが担当している Issue
+
+並べて回しているほかのループ（`$BASE/<ほかのループ名>/state.md`）のライン表とブロッカー表から、担当中の Issue を列挙する。
+
+```
+"${CLAUDE_PLUGIN_ROOT}/scripts/claimed-issues.sh" "$BASE" SLUG
+```
+
+出力は 1 行 1 件の `<Issue 番号>\t<ループ名>\t<line|blocked>`（走行中のライン／人手対応待ち）。この Issue は今回のループの着手見込みから外す。
+ほかのループの `state.md` には書き込まない。
+
 ### 案内の出力
 
 前提条件が欠けていた場合の案内は [blocker-guide.md](templates/blocker-guide.md) に従う。
@@ -109,8 +128,9 @@ DIR="$ROOT/.tmp/spira-autopilot"
 前回の `state.md` に記録されたラインだけを片付け、未マージ PR は引き継がずに閉じてやり直す。
 Orca のライン（ブランチ `*/impl-N`）のワークツリーは削除せず、既定ブランチに戻して再試行で使い回す。
 
-1. `$DIR/state.md` が無ければ、この Phase を飛ばす
-2. ライン表で Issue が入っている行（`—` でない行）のうち、次の両方を満たす Issue を対象とする
+1. 旧配置（`$BASE/state.md` があり `$BASE/SLUG/` が無い）で `SLUG` が `main` なら、`$BASE/context.md`・`$BASE/state.md`・`$BASE/lines` を `$DIR/` に移す（以前の版で回したループを `main` として引き継ぐ）
+2. `$DIR/state.md` が無ければ、この Phase を飛ばす
+3. ライン表で Issue が入っている行（`—` でない行）のうち、次のすべてを満たす Issue を対象とする
    - `gh issue view N --repo REPO --json state --jq .state` が `OPEN`
    - タイトルに `#N の CI 失敗` を含む Open な `escalated` Issue が無い（あれば人が PR を引き継ぐため触れない）
 
@@ -118,10 +138,11 @@ Orca のライン（ブランチ `*/impl-N`）のワークツリーは削除せ�
    gh issue list --repo REPO --label escalated --state open --json number,title \
      --jq '.[] | select(.title | contains("#N の CI 失敗")) | .number'
    ```
-3. 対象ごとに次を行う
+   - 「ほかのループが担当している Issue」に無い（別のループが拾い直して走らせている Issue には触れない）
+4. 対象ごとに次を行う
    - `"${CLAUDE_PLUGIN_ROOT}/scripts/clean-line.sh" ROOT REPO N` を実行し、出力（実施した内容）を Phase 6 の報告に使う
    - `$DIR/lines/N.*` があれば、ファイル名に日時を付けて `$DIR/lines/archive/` に退避する（`N-<YYYYmmddHHMM>.done` など）
-4. Issue 側は触らない。`planned` ラベルと `## 実装計画` は残し、再着手時に `spira:do` が計画を再利用する
+5. Issue 側は触らない。`planned` ラベルと `## 実装計画` は残し、再着手時に `spira:do` が計画を再利用する
 
 ### Phase 2: ロードマップと Open Issue の確認
 
@@ -131,11 +152,12 @@ Orca のライン（ブランチ `*/impl-N`）のワークツリーは削除せ�
    ```
    gh issue list --repo REPO --state open --limit 200 --json number,title,labels,body,url
    ```
-3. 次の 3 つを把握する（Phase 4 の整理と Phase 6 の着手見込み表に使う）
+3. 次を把握する（Phase 4 の整理と Phase 6 の着手見込み表に使う）
    - `spira:pick` の優先順（ロードマップの未完了行 → 番号が若い順）で先頭から並べた Issue。`escalated` Issue は自走の対象外として分けておく
    - 各 Issue の依存（GitHub の Blocked by（`gh issue view <番号> --json blockedBy`）、ロードマップの `[dep #N]`、本文の `depends on #N` / `blocked by #N` / `#N の完了後`（Blocked by が無い古い Issue のため））
    - 着手見込みの Issue の `## 実装計画` コメント（`gh issue view <番号> --repo REPO --json comments --jq '.comments[] | select(.body | startswith("## 実装計画")) | .body'`。3-2 の洗い出しに使う。無ければ本文だけを使う）
-   - `escalated` 以外の Open Issue が 0 件なら「対応すべき Issue がありません」と伝えて終了する
+   - 「ほかのループが担当している Issue」（共通オペレーションのスクリプトで列挙する）。着手見込みからは外し、Phase 6 の着手見込み表に `🔒 <ループ名>` として載せる
+   - `escalated` 以外で、ほかのループが担当していない Open Issue が 0 件なら「対応すべき Issue がありません」と伝えて終了する
    - 優先順は、Phase 4 でずれを直した後のロードマップで改めて確定させる
 
 ### Phase 3: 前提条件の検査
@@ -266,15 +288,17 @@ Infisical が使えるかを検査する。
    - `{{STORE}}` / `{{ENV}}` / `{{ENV_FILE}}` には Phase 3 で確定させた値を入れる（使わない方は `—`）
    - `{{CREATED_AT}}` には `date -u +%Y-%m-%dT%H:%M:%SZ` の値を入れる（GitHub の `createdAt` と比較するため UTC）
    - `{{MAX_LINES}}` には入力の解析で決めた `MAX_LINES` を入れる
+   - `{{SLUG}}` には `SLUG`、`{{DIR}}` には `$DIR` の展開後の絶対パスを入れる
    - `{{TEST_ENV}}` には 3-5 で決めた `TEST_ENV` を入れる
    - `{{PREP_ROWS}}` には 3-2 の準備（3-4 でそろったもの）を 1 件 1 行で入れる。0 件なら `| — | — | — | — |` の 1 行にする
 3. [state.md](templates/state.md) を Read し、`{{...}}` を埋めて `$DIR/state.md` に書き出す
-   - `{{TARGET_ROWS}}` には Phase 4 の整合と整理を反映した着手順（escalated と対象外を除く）を、同じ順で 1 行ずつ入れる（状態は `⏳ 待機`、依存が未完了なら `⏸ 依存待ち` とし、メモに依存先を書く）
+   - `{{TARGET_ROWS}}` には Phase 4 の整合と整理を反映した着手順（escalated と対象外を除く）を、同じ順で 1 行ずつ入れる（状態は `⏳ 待機`、依存が未完了なら `⏸ 依存待ち` とし、メモに依存先を書く。ほかのループが担当している Issue は `🔒 他ループ` とし、メモにループ名を書く）
+   - `{{SLUG}}` には `SLUG` を入れる
    - `{{LINE_ROWS}}` には `| L1 | — | — | — |` から `| L<MAX_LINES> | — | — | — |` までを 1 行ずつ入れる
    - `{{EXCLUDED_ROWS}}` には Phase 4 で `載せない` と決まった Issue を、理由とともに 1 行ずつ入れる（0 件なら空のままにする）
    （既に `$DIR/state.md` がある場合は、前回のループの記録として `$DIR/lines/archive/state-<日時>.md` に退避してから書き出す。
    `$DIR/lines/` 直下に残ったファイルも、ファイル名に日時を付けて `$DIR/lines/archive/` に退避する）
-4. `.tmp/` が `.gitignore` 等で無視されているか `git check-ignore -q .tmp/spira-autopilot/context.md` で確認し、
+4. `.tmp/` が `.gitignore` 等で無視されているか `git check-ignore -q "$DIR/context.md"` で確認し、
    無視されていなければその旨を報告に含める（`.gitignore` は編集しない）
 
 ### Phase 6: 開始方法の案内

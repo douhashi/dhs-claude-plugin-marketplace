@@ -123,6 +123,7 @@ dhs-claude-plugin-marketplace/
 │   │   ├── roadmap-pr.md
 │   │   └── completion-report.md
 │   ├── scripts/               # スキル・エージェントが共有するシェルスクリプト
+│   │   ├── claimed-issues.sh  # 並べて回すほかのループのラインが担当している Issue を列挙する（autopilot / orchestrator 共通）
 │   │   ├── clean-line.sh      # 中断・失敗したラインの impl-N を片付ける。Orca の */impl-N はワークツリーを残して既定ブランチに戻す（autopilot / orchestrator 共通）
 │   │   └── finish-line.sh     # 完了した Orca のラインのワークツリー impl-N とブランチ */impl-N を削除する（orchestrator）
 │   └── README.md
