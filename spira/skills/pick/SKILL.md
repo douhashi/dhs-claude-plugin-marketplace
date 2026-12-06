@@ -1,6 +1,6 @@
 ---
 name: pick
-description: "対応すべき GitHub Issue を 1 件抽出する。escalated ラベル付きを優先する。pick, 次のIssue, 次のタスク"
+description: "対応すべき GitHub Issue を 1 件抽出する。escalated ラベル付きを優先し、pending ラベル付きは選ばない。pick, 次のIssue, 次のタスク"
 argument-hint: "[--exclude <Issue 番号,...>]"
 user-invocable: true
 allowed-tools: Bash
@@ -13,6 +13,7 @@ allowed-tools: Bash
 - **副作用なし**: 抽出のみ。Issue やラベルへの書き込みは行わない
 - **着手順はプロジェクトが決める**: ロードマップがあればその並びに従い、無ければ番号が若いものを選ぶ
 - **例外は escalated だけ**: 差し戻された Issue は着手順より先に扱う
+- **pending は無いものとして扱う**: 人が「今はまだやらない」と決めた Issue は、どの優先度でも選ばない
 
 ## Role
 
@@ -21,7 +22,7 @@ allowed-tools: Bash
 ## 禁則事項
 
 - Issue・ラベル・コメントへの書き込みは禁止
-- 抽出条件を独自に拡張することは禁止（assignee 等の追加フィルタを掛けない。`--exclude` 以外で候補を外さない）
+- 抽出条件を独自に拡張することは禁止（assignee 等の追加フィルタを掛けない。`--exclude` と `pending` ラベル以外で候補を外さない）
 
 ## 入力の解析
 
@@ -38,13 +39,13 @@ gh repo view --json nameWithOwner --jq .nameWithOwner
 | `--exclude <番号,...>` | なし | 候補から外す Issue 番号（カンマ区切り）。`spira:orchestrator` が走行中の Issue を外すために使う |
 
 `--exclude` の番号を `EXCLUDE` に JSON 配列で格納します（例: `[21,24]`、指定なしは `[]`）。
-全優先度で `EXCLUDE` に含まれる Issue は無いものとして扱います。
+全優先度で `EXCLUDE` に含まれる Issue と、`pending` ラベル付きの Issue（`escalated` と両方付いていても）は無いものとして扱います。
 
 ## 共通オペレーション
 
 ### Issue 抽出コマンド
 
-`gh issue list` を使い、以下の条件で取得します。JSON で取得し、`EXCLUDE` に含まれない最初の 1 件の `number`・`title`・`url` を抽出します。
+`gh issue list` を使い、以下の条件で取得します。JSON で取得し、`EXCLUDE` に含まれず `pending` ラベルの無い最初の 1 件の `number`・`title`・`url` を抽出します。
 
 | 優先度 | フィルタ | ソート |
 |---|---|---|
@@ -54,8 +55,8 @@ gh repo view --json nameWithOwner --jq .nameWithOwner
 
 ```
 gh issue list --repo REPO --state open --label escalated --search "sort:created-asc" \
-  --limit 100 --json number,title,url \
-  --jq '[.[] | select(.number as $n | EXCLUDE | index($n) | not)] | first // empty'
+  --limit 100 --json number,title,url,labels \
+  --jq '[.[] | select(.number as $n | EXCLUDE | index($n) | not) | select(any(.labels[]; .name == "pending") | not)] | first // empty'
 ```
 
 ### ロードマップの探索
@@ -75,7 +76,7 @@ find docs -name roadmap.md -type f 2>/dev/null | head -1
 
 - `- [x]` の行は完了済みなので読み飛ばす
 - `→ #<番号>` を持たない行（未起票）は読み飛ばす
-- 取り出した番号のうち、`EXCLUDE` に含まれず、**Open な Issue として実在する最初の 1 件**を選ぶ
+- 取り出した番号のうち、`EXCLUDE` に含まれず、`pending` ラベルの無い **Open な Issue として実在する最初の 1 件**を選ぶ
 
 `[dep #N]` は解釈しません。ロードマップは着手順に並んでいるため、上から見れば順序は満たされます。
 
@@ -85,22 +86,22 @@ find docs -name roadmap.md -type f 2>/dev/null | head -1
 2. **escalated 優先抽出**: 以下を実行し、結果が空でなければ「優先度: escalated」として手順 4 に進む
    ```
    gh issue list --repo REPO --state open --label escalated --search "sort:created-asc" \
-     --limit 100 --json number,title,url \
-     --jq '[.[] | select(.number as $n | EXCLUDE | index($n) | not)] | first // empty'
+     --limit 100 --json number,title,url,labels \
+     --jq '[.[] | select(.number as $n | EXCLUDE | index($n) | not) | select(any(.labels[]; .name == "pending") | not)] | first // empty'
    ```
 3. **ロードマップ抽出**: escalated が 0 件の場合、`docs/` 配下の `roadmap.md` を探す。
    見つかった場合、未完了行の `→ #<番号>` を上から順に見て、Open な Issue として実在する
    最初の 1 件を取る。
    ```
-   gh issue view <番号> --json number,title,url,state
+   gh issue view <番号> --json number,title,url,state,labels
    ```
-   `state` が `OPEN` のものが見つかれば「優先度: roadmap」として手順 5 に進む。
-   ロードマップが無い場合、または未完了行に Open な Issue が 1 件も無い場合は手順 4 に進む。
+   `state` が `OPEN` で `labels` に `pending` が無いものが見つかれば「優先度: roadmap」として手順 5 に進む。
+   ロードマップが無い場合、または未完了行に（`pending` でない）Open な Issue が 1 件も無い場合は手順 4 に進む。
 4. **通常抽出**: 以下を実行する
    ```
    gh issue list --repo REPO --state open --search "sort:created-asc" \
-     --limit 100 --json number,title,url \
-     --jq '[.[] | select(.number as $n | EXCLUDE | index($n) | not)] | first // empty'
+     --limit 100 --json number,title,url,labels \
+     --jq '[.[] | select(.number as $n | EXCLUDE | index($n) | not) | select(any(.labels[]; .name == "pending") | not)] | first // empty'
    ```
    結果が空でなければ「優先度: normal」として手順 5 に進む。
    結果も空であれば「対応すべき Issue がありません」とユーザーに伝えて終了する。
