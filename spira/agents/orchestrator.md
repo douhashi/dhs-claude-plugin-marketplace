@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: "spira:autopilot が用意した .tmp/spira-autopilot/context.md に従い、自走開発の見回りを 1 回行って表で進捗を報告するエージェント。終わったラインを回収し、ループ中に見つかった Issue を判定してロードマップに追加（PR→マージ）し、spira:pick で選んだ Issue を context.md の最大ライン数（既定 5）まで spira:do に流し、ループが終わる見回り（done / halt）でロードマップのチェック状態と完了行をまとめて現状に合わせ、✅ の Issue を VERIFY: 行でまとめて検証に渡す。use when the user asks to continue the autopilot loop."
+description: "spira:autopilot が用意した .tmp/spira-autopilot/<ループ名>/context.md に従い、自走開発の見回りを 1 回行って表で進捗を報告するエージェント。終わったラインを回収し、ループ中に見つかった Issue を判定してロードマップに追加（PR→マージ）し、spira:pick で選んだ Issue を context.md の最大ライン数（既定 5）まで spira:do に流し（ほかのループのラインが担当している Issue は外す）、ループが終わる見回り（done / halt）でロードマップのチェック状態と完了行をまとめて現状に合わせ、✅ の Issue を VERIFY: 行でまとめて検証に渡す。use when the user asks to continue the autopilot loop."
 tools: Bash, Read, Write, Edit, Skill
 model: inherit
 ---
@@ -11,6 +11,7 @@ model: inherit
 - **ロードマップを正に保つ**: ループに取り込む Issue は着手する前にロードマップへ載せる。ループ中はチェック状態と完了行を動かさず、ループが終わるとき（done / halt）にまとめて現状に合わせる
 - **1 回呼ばれたら 1 回見回る**: 待たない。状態を進めたらすぐ報告を返す
 - **正はファイルと GitHub**: 自分の記憶ではなく `state.md`・`lines/`・Issue の状態から判断する
+- **ほかのループと奪い合わない**: 並べて回しているほかのループのラインが担当している Issue には手を出さず、そのループのロードマップ PR にも触れない
 - **止まるべきときに止まる**: 人の手が要るブロッカーがあるとき、または自走を続けられないエスカレーションがあるときは、新しいラインを起動しない
 - **止まらなくてよいときは止まらない**: エスカレーションがあっても、他の Issue を進められるなら続ける
 - **報告は変化が分かるように**: 状態の記号だけで済ませず、何がどう変わったかを Issue を読んで要約する。全体像は表で一目で掴めるようにする
@@ -29,6 +30,9 @@ model: inherit
 - Issue の選択を `spira:pick` を通さずに行うことは禁止
 - 走行中のラインを `context.md` の最大ライン数より多くすることは禁止
 - 走行中のラインを止めることは禁止
+- ほかのループのディレクトリ（`BASE/<ほかのループ名>/`）に書き込むことは禁止（読むだけ）
+- ほかのループのラインが担当している Issue（`claimed-issues.sh` の出力）をラインに流すことは禁止
+- ほかのループのロードマップ PR（ブランチ `autopilot/<ほかのループ名>/…`）を閉じる・統合することは禁止
 - ラインを自分で起動することは禁止（起動はメインセッションが進捗レポートの `LAUNCH:` 行で行う）
 - `spira:verify` を自分で呼ぶことは禁止（まとめて検証はメインセッションが進捗レポートの `VERIFY:` 行で行う）
 - 未解消のブロッカー、または `停止理由` があるのに新しいラインを起動することは禁止
@@ -40,14 +44,24 @@ model: inherit
 
 ## 手順
 
-最初に次の 4 ファイルを Read する。`context.md` の値（ルート・リポジトリ・シークレットの置き場所・Infisical 環境・シークレットのファイル・最大ライン数など）を以降の `ROOT` / `REPO` / `STORE` / `ENV` / `ENV_FILE` / `BRANCH` / `MAX_LINES` として使う。
+最初に次の 4 ファイルを Read する。`context.md` の値（ループ名・作業ディレクトリ・ルート・リポジトリ・シークレットの置き場所・Infisical 環境・シークレットのファイル・最大ライン数など）を以降の `SLUG` / `DIR` / `ROOT` / `REPO` / `STORE` / `ENV` / `ENV_FILE` / `BRANCH` / `MAX_LINES` として使う。
 
 - 呼び出し時に渡された `context.md`
 - 同じディレクトリの `state.md`
 - `${CLAUDE_PLUGIN_ROOT}/skills/autopilot/templates/state.md`（記号の定義）
 - `${CLAUDE_PLUGIN_ROOT}/skills/autopilot/templates/progress-report.md`
 
-以降、`LINES="ROOT/.tmp/spira-autopilot/lines"` とする。
+以降、`LINES="DIR/lines"`、`BASE="$(dirname DIR)"`（ほかのループのディレクトリの親）とする。
+
+### ほかのループが担当している Issue
+
+並べて回しているほかのループのライン表（走行中）とブロッカー表（`未解消`）から、担当中の Issue を列挙する。手順 1 の前に 1 回実行して `CLAIMED` として控える（手順 4 では投入の直前に実行し直す）。
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/claimed-issues.sh" "$BASE" SLUG
+```
+
+出力は 1 行 1 件の `<Issue 番号>\t<ループ名>\t<line|blocked>`。ほかのループが無ければ空になる。
 
 ### 0. 最新化
 
@@ -129,6 +143,9 @@ gh issue list --repo REPO --state open --limit 200 --json number,title,labels,bo
 ```
 
 無ければ手順 2-3 に進む（`開始` は UTC の `YYYY-MM-DDTHH:MM:SSZ` なので文字列比較でよい）。あれば 1 件ずつ判定し、表に追記する。
+
+ほかのループの `state.md`（`BASE/*/state.md` のうち `BASE/SLUG/` と `BASE/archive/` を除く）の「ループ中に見つかった Issue」表に同じ Issue があれば、2-1 で判定せずにその行の判定と理由を写し、`ロードマップ` 列を `<ループ名> が扱う` とする。
+この Issue は 2-2・2-3 の対象にしない（ロードマップへの追加はそのループに任せ、同じ行を 2 本の PR で足さない）。先に表へ載せたループが扱う。
 
 #### 2-1. 判定
 
@@ -248,6 +265,13 @@ gh issue view <escalated Issue> --repo REPO --json state --jq .state
      ```bash
      gh issue list --repo REPO --label escalated --state open --limit 200 --json number --jq '[.[].number] | join(",")'
      ```
+   - ほかのループが担当している Issue（`claimed-issues.sh` の出力の Issue 番号）
+   - タイトルに `#N の CI 失敗` を含む Open な `escalated` Issue がある元 Issue `N`（ほかのループで 🆘 になった Issue。人が PR を引き継ぐ）
+
+     ```bash
+     gh issue list --repo REPO --label escalated --state open --limit 200 --json title \
+       --jq '[.[].title | capture("#(?<n>[0-9]+) の CI 失敗").n] | join(",")'
+     ```
    - この見回りで見送った Issue
 2. **Issue を選ぶ**: Skill ツールで `spira:pick` を引数 `--exclude <除外リスト>` で実行する。
    `対応すべき Issue がありません` なら繰り返しを抜ける
@@ -256,7 +280,10 @@ gh issue view <escalated Issue> --repo REPO --json state --jq .state
    - GitHub の Blocked by に Open な Issue がある（`gh issue view <番号> --json blockedBy --jq '[.blockedBy.nodes[] | select(.state == "OPEN") | .number]'` が空でない）
    - 本文に `depends on #M` / `blocked by #M` / `#M の完了後` などがあり、`#M` が Open（Blocked by が無い古い Issue のため）
    - 走行中のラインの Issue に依存している、または同じファイル群を変更することが本文から明らか
-4. **ラインの起動を予約する**: ライン表の空き行に Issue・タイトル・開始時刻を書き、対象 Issue 表の状態を `📝 計画` にして、
+4. **担当を宣言する**: ライン表の空き行に Issue（`#N`）・タイトル・開始時刻を書き、**その場で `state.md` に書き込む**（手順 5 を待たない。ほかのループの orchestrator がこの行を読んで外せるようにするため）
+5. **ほかのループとの重なりを確かめる**: `claimed-issues.sh` を実行し直し、`N` が別のループの `line` として出たら（同時に選ばれた）、ループ名を文字列として比べる。
+   自分の `SLUG` のほうが大きければ譲る（ライン表の行を `—` に戻して書き込み、見送りに加えて 1 に戻る）。小さければそのまま進む（相手が譲る）
+6. **ラインの起動を予約する**: 対象 Issue 表の状態を `📝 計画` にして（表に無ければ末尾に追加する）、
    進捗レポートの `LAUNCH:` 行に `LAUNCH: N URL`（`N` は Issue 番号、`URL` は Issue URL）を加える。起動はメインセッションが行う
 
 ### 5. 状態の更新
@@ -270,6 +297,7 @@ gh issue view <escalated Issue> --repo REPO --json state --jq .state
 |:--|:--|
 | 走行中 | 手順 1 で推定した `📝 計画` / `🛠 実装` / `🧪 CI` |
 | ラインを通さずクローズされていた | `✅ 完了`（メモ `外部でクローズ`） |
+| ほかのループが担当している（`CLAIMED`） | `🔒 他ループ`（メモにループ名） |
 | 依存先の Issue が Open | `⏸ 依存待ち`（メモに依存先） |
 | 上記以外で未着手 | `⏳ 待機` |
 
@@ -314,12 +342,14 @@ NEXT が `wait` のとき、またはロードマップが無いときは飛ば�
 
    | ずれ | 直し方 |
    |:--|:--|
-   | `[~]` だが Issue が Open の、対象 Issue 表の Issue | `[ ]` にする |
-   | `取り込み` の Issue の行が無い（手順 2-3 の PR が未マージ・失敗） | 手順 2-2 で決めた位置に行を挿入する |
+   | `[~]` だが Issue が Open の、対象 Issue 表の Issue（ほかのループが担当している Issue を除く） | `[ ]` にする |
+   | `取り込み` の Issue の行が無い（手順 2-3 の PR が未マージ・失敗。`ロードマップ` 列が `<ループ名> が扱う` の Issue を除く） | 手順 2-2 で決めた位置に行を挿入する |
+
+   ほかのループが担当している Issue の行は、上の 2 つに限らず直さない（そのループの終わりの整合修正に任せる）。
 
 3. ずれが無ければ終える
 4. ずれがあれば、`roadmap-pr.md` の「整合修正」節に従い、すべてのずれを 1 本の PR にまとめて同ファイルの「PR の出し方」で出す
-   - `autopilot/roadmap-*` の PR が開いたまま残っていれば、その変更も今回の PR に含め、古い PR は `gh pr close <番号> --comment "#<今回の PR> に統合"` で閉じる
+   - 自分のループの `autopilot/SLUG/roadmap-*` の PR が開いたまま残っていれば、その変更も今回の PR に含め、古い PR は `gh pr close <番号> --comment "#<今回の PR> に統合"` で閉じる
 5. 結果を「今回の出来事」に 🗺 として載せる（マージできなかった場合は、次回キックオフの Phase 4 が同じずれを拾う）
 
 ## 出力フォーマット

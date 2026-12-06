@@ -13,11 +13,11 @@
 まとめて検証の `spira:verify` はメインセッションで走るため、`claude --chrome` で起動していることを前提とする。
 
 1. Agent ツールで `subagent_type: "spira:orchestrator"` を起動する
-   - prompt: `{{ROOT}}/.tmp/spira-autopilot/context.md に従い、見回りを 1 回行って進捗レポートを返してください。`
+   - prompt: `{{DIR}}/context.md に従い、見回りを 1 回行って進捗レポートを返してください。`
 2. 返ってきた進捗レポートを**手を加えずに**ユーザーへ表示する（`LAUNCH:` 行・`VERIFY:` 行と最終行の `NEXT:` 行は除く）
 3. `LAUNCH: <N> <Issue URL>` 行ごとに、Agent ツールでラインを起動する（1 つのメッセージでまとめて起動してよい）
    - `subagent_type: "general-purpose"`、`run_in_background: true`、description: `ライン #<N>`
-   - prompt: `{{ROOT}}/.tmp/spira-autopilot/context.md の「ライン規約」を Read して従ったうえで、spira:do スキルを引数 "<Issue URL> --defer-manual" で実行し、最後まで進めてください。`
+   - prompt: `{{DIR}}/context.md の「ライン規約」を Read して従ったうえで、spira:do スキルを引数 "<Issue URL> --defer-manual" で実行し、最後まで進めてください。`
    - 起動結果の agentId と `<N>` の対応を覚えておく
 4. レポート最終行の `NEXT:` で分岐する
 
@@ -30,7 +30,7 @@
 `halt` / `done` のとき、レポートに `VERIFY: <番号…>` 行があれば、ループを終了する前に Skill ツールで `spira:verify` を引数 `<番号…>`（行の番号を空白区切りのまま）で呼び、返却を**手を加えずに**ユーザーへ表示する（まとめて検証）。
 `VERIFY:` 行が無ければ呼ばない。検証の対象は orchestrator が `state.md` に記録済みのため、メインセッションは `state.md` に書かない。
 
-完了通知を受けたら、その agentId に対応する `<N>` について `{{ROOT}}/.tmp/spira-autopilot/lines/<N>.done` を次の形で書く（通知に無い値は `—`）。
+完了通知を受けたら、その agentId に対応する `<N>` について `{{DIR}}/lines/<N>.done` を次の形で書く（通知に無い値は `—`）。
 
 ```
 agentId: <agentId>

@@ -1,6 +1,6 @@
 # テンプレート: 自走開発のコンテキスト
 
-- **書き手**: autopilot スキル（`.tmp/spira-autopilot/context.md` に書き出す）
+- **書き手**: autopilot スキル（`.tmp/spira-autopilot/<ループ名>/context.md` に書き出す）
 - **読み手**: `/clear` 後のメインセッション、orchestrator エージェント、各ライン（メインセッションが起動するサブエージェント、または Orca のワーカー）
 - `{{MAIN_SESSION}}` は、autopilot スキルの Phase 5 で選んだ版（[main-session-subagent.md](./main-session-subagent.md) か [main-session-orca.md](./main-session-orca.md)）で埋める。入れた中の `{{...}}` も埋める
 - `{{...}}` はすべて埋める。埋められない値があれば書き出さずに報告する
@@ -16,10 +16,11 @@
 
 | 項目 | 値 |
 |:--|:--|
+| ループ名 | `{{SLUG}}`（ほかのループと並べて回すときの名前。ほかのループは `{{DIR}}/..` の別のディレクトリにある） |
 | リポジトリ | `{{REPO}}` |
 | ルート | `{{ROOT}}` |
-| 作業ディレクトリ | `{{ROOT}}/.tmp/spira-autopilot` |
-| 状態ファイル | `{{ROOT}}/.tmp/spira-autopilot/state.md` |
+| 作業ディレクトリ | `{{DIR}}` |
+| 状態ファイル | `{{DIR}}/state.md` |
 | デフォルトブランチ | `{{BRANCH}}` |
 | シークレットの置き場所 | `{{STORE}}`（`infisical` / `dotenv`） |
 | Infisical 環境 | `{{ENV}}` |
@@ -38,10 +39,11 @@
 4. **人の手による設定が必要になったら止める**。対象は値が入るまで開発が進まないもの（シークレット未設定など）に限る。シークレットの置き場所にプレースホルダで変数を作り、埋める手順を案内してループを終了する。受け入れ基準の人手検証では止めない（ラインは `spira:do --defer-manual` でマージまで進め、人手検証 Issue は起票しない）
 5. **状態はファイルに残す**。進捗は `state.md`、各ラインの終了は `lines/<Issue 番号>.done`（メインセッションが完了通知から書く）にある。ラインの会話は `<CLAUDE_CONFIG_DIR>/projects/<slug>/<セッション ID>/subagents/agent-<agentId>.jsonl` に記録され、終わった後も読んで事後調査できる。agentId とセッション ID は `state.md` の結果表に残る
 6. **ループ中に見つかった Issue は orchestrator が判定する**。取り込むのは**システムを壊す不具合だけ**で、拡張や壊さない不具合は今回のループでは扱わない。取り込むものはロードマップの適切な位置に追加し、PR を作ってマージする
-7. **キックオフで対象外とした Issue は扱わない**（`state.md` の「対象外 Issue」表）。扱うようにするには、いったんループを終えて `/spira:autopilot` からやり直す
-8. **`escalated` Issue は自走では扱わない**（ループ開始前からあるものも含む）。ループ中に見つかっても、止めるのは自走を続けられないときだけ。他の Issue を進められるなら、見送って続ける
-9. **ロードマップは常に現状を表す**。キックオフ時点でロードマップのずれは直し、未記載の Issue は整理済み。orchestrator はループ中、見つかった不具合の行の追加だけを PR にする。チェック状態の修正と完了行の完了節への移動は、ループが終わるとき（NEXT が done / halt）に 1 本の PR にまとめてマージする
-10. **人の手の受け入れ基準はループの終わりにまとめて確かめる**。NEXT が done / halt の見回りで、orchestrator が ✅ の Issue を `state.md` の「受け入れ検証」節に記録して `VERIFY:` 行で渡し、メインセッションが `spira:verify` で確かめる（「まとめて検証」）。OK は元 Issue に `## 受け入れ検証` で記録され、NG は直す Issue、確かめられない項目は `escalated` の人手検証 Issue 1 件になる
+7. **キックオフで対象外とした Issue は扱わない**（`state.md` の「対象外 Issue」表）。扱うようにするには、いったんループを終えて `/spira:autopilot {{SLUG}}` からやり直す
+8. **ほかのループのラインが担当している Issue は扱わない**。担当は各ループの `state.md` のライン表（走行中）とブロッカー表（`未解消`）で決まり、`{{PLUGIN_ROOT}}/scripts/claimed-issues.sh` で列挙する。ほかのループのディレクトリには書き込まない
+9. **`escalated` Issue は自走では扱わない**（ループ開始前からあるものも含む）。ループ中に見つかっても、止めるのは自走を続けられないときだけ。他の Issue を進められるなら、見送って続ける
+10. **ロードマップは常に現状を表す**。キックオフ時点でロードマップのずれは直し、未記載の Issue は整理済み。orchestrator はループ中、見つかった不具合の行の追加だけを PR にする。チェック状態の修正と完了行の完了節への移動は、ループが終わるとき（NEXT が done / halt）に 1 本の PR にまとめてマージする
+11. **人の手の受け入れ基準はループの終わりにまとめて確かめる**。NEXT が done / halt の見回りで、orchestrator が ✅ の Issue を `state.md` の「受け入れ検証」節に記録して `VERIFY:` 行で渡し、メインセッションが `spira:verify` で確かめる（「まとめて検証」）。OK は元 Issue に `## 受け入れ検証` で記録され、NG は直す Issue、確かめられない項目は `escalated` の人手検証 Issue 1 件になる
 
 ## キックオフでそろえた準備
 
@@ -69,7 +71,7 @@
   1. 変数ごとのプレースホルダを作る（setup が作成済みでも行う。既存の値は上書きしない）
      - `infisical`: `{{PLUGIN_ROOT}}/templates/blocked.md` の「プレースホルダの作成」に従い、環境 `{{ENV}}` に作る
      - `dotenv`: `{{ROOT}}/{{ENV_FILE}}` に `NAME=` で始まる行が無い変数だけ、`printf '%s=__SPIRA_PLACEHOLDER__\n' NAME >> {{ROOT}}/{{ENV_FILE}}` で足す（worktree 内のファイルではなくルートのファイルに書く）
-  2. `{{ROOT}}/.tmp/spira-autopilot/lines/<Issue 番号>.blocked.md` に次の表を書く
+  2. `{{DIR}}/lines/<Issue 番号>.blocked.md` に次の表を書く
 
      ```markdown
      | 変数 | 用途 | 値の入手先 |
