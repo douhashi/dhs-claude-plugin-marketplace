@@ -97,6 +97,8 @@ dhs-claude-plugin-marketplace/
 │   │   │   └── SKILL.md
 │   │   ├── verify/
 │   │   │   ├── SKILL.md
+│   │   │   ├── sets/          # 判断の材料（手段の原則・判定の問い・手段の例）
+│   │   │   │   └── means.md
 │   │   │   └── templates/
 │   │   │       └── result.md
 │   │   └── ...
