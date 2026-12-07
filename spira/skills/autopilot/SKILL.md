@@ -242,15 +242,19 @@ Infisical が使えるかを検査する。
 その検証がブラウザ未接続・ログイン切れで全項目「確かめられない」に倒れないよう、走る前にテスト環境を確かめる。
 キックオフではデプロイしない（最新化はループの終わりの `spira:verify` が行う）。3-2 の結果によらず必ず行う。
 
-1. Skill ツールで `spira:deploy --check` を呼び、応答の 1 行目（`DEPLOY:` の行）・`URL:`・`理由:` の行を控える
+1. Skill ツールで `spira:deploy --check` を呼び、応答の 1 行目（`DEPLOY:` の行）・`場所:`・`URL:`・`理由:` の行を控える
 2. 結果で分ける
 
    | deploy の結果 | 行動 |
    |:--|:--|
-   | `確認済` で `URL:` が `-` でない | 3 に進む |
-   | `確認済` で `URL:` が `-` | 「テスト環境の URL」の行で案内して**終了する** |
+   | `確認済` で `場所:` が `web`、`URL:` が `-` でない | 3 に進む |
+   | `確認済` で `場所:` が `web`、`URL:` が `-` | 「テスト環境の URL」の行で案内して**終了する** |
+   | `確認済` で `場所:` が `web` 以外 | ブラウザでは確かめず、止めずに `TEST_ENV=<場所>（確認済・ブラウザでは確かめない）` として 3-5 を終える |
    | `要認証` / `失敗` | 「デプロイ」の行で案内して**終了する** |
-   | `手段なし` | 止めずに `TEST_ENV=テスト環境なし` として 3-5 を終える（ループの終わりの `spira:verify` は全項目を「確かめられない」にし、Open な `escalated` の人手検証 Issue 1 件に追記する） |
+   | `手段なし` | 止めずに `TEST_ENV=テスト環境なし` として 3-5 を終える |
+   | `見送り` | 止めずに `TEST_ENV=テスト環境なし（見送り: <理由>）` として 3-5 を終える |
+
+   `確認済` で場所が `web` 以外・`手段なし`・`見送り` のとき、ループの終わりの `spira:verify` は全項目を「確かめられない」にし、Open な `escalated` の人手検証 Issue 1 件に追記する
 3. `spira:verify` の Phase 3 と同じ手順でブラウザを確かめる。`mcp__claude-in-chrome__*` が deferred なら ToolSearch の 1 回の呼び出しで `tabs_context_mcp`・`tabs_create_mcp`・`tabs_close_mcp`・`navigate`・`get_page_text` を読み込み、
    `tabs_context_mcp`（`createIfEmpty: true`）→ `tabs_create_mcp` → `navigate` で URL を開き → `get_page_text` で画面を読む
 4. verify の Phase 3 の表と同じ基準で判定する
