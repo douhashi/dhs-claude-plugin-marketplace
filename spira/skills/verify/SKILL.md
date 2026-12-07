@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "複数の Issue の人手の受け入れ基準（要人手の項目・人手検証 Issue）を、最新にしたテスト環境でブラウザ（claude-in-chrome）を使ってまとめて確かめ、OK は元 Issue に記録し、NG は直す Issue を起票し、確かめられない項目は escalated の Issue 1 件にまとめる。verify, 受け入れ検証, 人手検証, ブラウザで確かめて, 動作確認"
+description: "複数の Issue の人手の受け入れ基準（要人手の項目・人手検証 Issue）を、最新にしたテスト環境でブラウザ（claude-in-chrome）を使ってまとめて確かめ、OK は元 Issue に記録し、NG は直す Issue を起票し、確かめられない項目は Open な escalated の人手検証 Issue 1 件に追記する。verify, 受け入れ検証, 人手検証, ブラウザで確かめて, 動作確認"
 argument-hint: "<Issue URL|番号> [<Issue URL|番号> ...]"
 user-invocable: true
 ---
@@ -12,7 +12,7 @@ user-invocable: true
 - **止まらずに振り分ける**: 人と対話できない autopilot からも呼ばれる前提で、確かめられない項目は理由を添えて起票に回し、全項目を OK・NG・確かめられないのいずれかに必ず振り分ける
 - **見たことだけを証拠にする**: 証拠は確かめた URL と画面で観察した事実の文だけにし、推測で OK・NG を付けない
 - **最新で確かめる**: 確かめる前に `spira:deploy` でテスト環境を既定ブランチの最新にする
-- **再実行できる形で残す**: 確かめられなかった項目は、そのまま `spira:verify` に渡し直せる 1 件の Issue にまとめる
+- **再実行できる形で残す**: 確かめられなかった項目は、そのまま `spira:verify` に渡し直せる Open な 1 件の Issue に追記し、人手検証 Issue を増やさない
 
 ## Role
 
@@ -161,33 +161,61 @@ gh label list --repo REPO --search escalated --json name --jq '.[].name' | grep 
      --body-file .tmp/spira-issue-元ISSUE_NO-ng-K.md
    ```
 
-3. **確かめられない**: 全元 Issue の項目をまとめて、`escalated` の人手検証 Issue を 1 件だけ起票する（FIRST_NO は最も若い元 Issue の番号）
+3. **確かめられない**: 全元 Issue の項目を、Open な人手検証 Issue 1 件にまとめる。確かめられない項目が 0 件で、入力にも人手検証 Issue が無ければ飛ばす
 
-   ```
-   cat > .tmp/spira-issue-FIRST_NO-verify.md <<'EOF'
-   （テンプレートに沿った本文）
-   EOF
+   1. **追記先を探す**: 次の出力から、`verification.md` の「追記先」の条件を満たす番号最大の 1 件を `DEST` とする
 
-   wc -m .tmp/spira-issue-FIRST_NO-verify.md          # 1,500 字以内であることを確認する
-   gh issue create --repo REPO \
-     --title "test(SCOPE): #A #B の受け入れ基準を人の手で確かめる" \
-     --label escalated \
-     --body-file .tmp/spira-issue-FIRST_NO-verify.md
-   ```
+      ```
+      gh issue list --repo REPO --state open --label escalated --limit 200 --json number,title,body
+      ```
+
+   2. **DEST が無い**: 確かめられない項目が 1 件以上なら、まとめた人手検証 Issue を 1 件起票する（FIRST_NO は最も若い元 Issue の番号）
+
+      ```
+      cat > .tmp/spira-issue-FIRST_NO-verify.md <<'EOF'
+      （テンプレートに沿った本文）
+      EOF
+
+      wc -m .tmp/spira-issue-FIRST_NO-verify.md          # 1,500 字以内であることを確認する
+      gh issue create --repo REPO \
+        --title "test(SCOPE): #A #B の受け入れ基準を人の手で確かめる" \
+        --label escalated \
+        --body-file .tmp/spira-issue-FIRST_NO-verify.md
+      ```
+
+   3. **DEST がある**: 並べて回すほかのループの verify と上書きし合わないよう、読み直し → 書き換え → 確かめの順で 1 回の編集にする。
+      確かめられない項目の追記と、DEST が入力のときの OK・NG の行の削除は、この 1 回でまとめて行う（どちらも無ければ飛ばす）
+
+      1. 本文を読み直す: `gh issue view DEST --repo REPO --json title,body,updatedAt`。`updatedAt` を控える
+      2. `verification.md` の「追記先」の規則で書き換えた本文を `.tmp/spira-issue-DEST-verify.md` に書き、タイトルを組み直す。`wc -m` で 1,500 字以内を確かめる（超えるなら同節の規則で足す範囲を絞る）
+      3. 編集の直前に `gh issue view DEST --repo REPO --json updatedAt --jq .updatedAt` を取り、控えた値と違えば 1 からやり直す
+      4. 書き換える: `gh issue edit DEST --repo REPO --title "<組み直したタイトル>" --body-file .tmp/spira-issue-DEST-verify.md`
+      5. `gh issue view DEST --repo REPO --json body` で読み直し、足した行があり外した行が無いことを確かめる。食い違えば 1 からやり直す
+
+      やり直しは 2 回までとし、それでも済まなければ `失敗` で返却する。
+      2 で足しきれなかった項目があれば、それだけで 2 と同じようにまとめた人手検証 Issue を起票し、DEST に「続きの人手検証」コメントを書く
+
+      ```
+      wc -m .tmp/spira-comment-DEST.md          # 200 字以内であることを確認する
+      gh issue comment DEST --repo REPO --body-file .tmp/spira-comment-DEST.md
+      ```
 
 `SCOPE` は元 Issue のタイトルの `<type>(<scope>)` から取る。決まらなければ `(SCOPE)` ごと省く。
 
 ### Phase 6: 入力した人手検証 Issue のクローズ
 
-Phase 1 で項目を取り出した人手検証 Issue ごとに、その項目の行き先（OK のコメント・NG の Issue・まとめた人手検証 Issue）を「人手検証 Issue を閉じるコメント」の雛形で書いてから閉じる。
+Phase 1 で項目を取り出した人手検証 Issue ごとに、その項目の行き先（OK のコメント・NG の Issue・確かめられない項目を記録した人手検証 Issue）を `verification.md` の「人手検証 Issue を閉じるコメント」の雛形で書く。
+
+- DEST 以外: コメントを書いてから閉じる
+- DEST: Phase 5 で OK・NG の行を外したあとも `- [ ]` の行が残れば閉じずにコメントだけ書き、残らなければコメントを書いてから閉じる
 
 ```
 wc -m .tmp/spira-comment-HV_NO.md          # 300 字以内であることを確認する
 gh issue comment HV_NO --repo REPO --body-file .tmp/spira-comment-HV_NO.md
-gh issue close HV_NO --repo REPO
+gh issue close HV_NO --repo REPO          # 閉じるときだけ
 ```
 
-確かめられない項目は Phase 5 で新しいまとめた Issue に移っているため、閉じても項目は失われない。再実行しても、渡した人手検証 Issue の残りの項目は open な 1 件に集まる。
+確かめられない項目は Phase 5 で DEST（無ければ新しく起票した Issue）に移っているため、閉じても項目は失われない。再実行しても、確かめられない項目は Open な 1 件に集まる。
 
 ### Phase 7: 返却
 
