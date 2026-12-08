@@ -20,12 +20,9 @@ spira が GitHub Issue に書き込む本文・コメントすべてに適用す
 | `## CI 修正打ち切り` | — | 300 字 |
 | `## 完了報告` | [completion-report.md](./completion-report.md) | 500 字 |
 | エスカレーション Issue 本文 | [completion-report.md](./completion-report.md) | 500 字 |
-| 人手検証 Issue 本文 | [completion-report.md](./completion-report.md) | 1,500 字 |
 | `## 人手対応待ち` | [blocked.md](./blocked.md) | 300 字 |
-| `## 受け入れ検証`（元 Issue / 人手検証 Issue を閉じるとき） | [verification.md](./verification.md) | 500 / 300 字 |
+| `## 受け入れ検証`（元 Issue / 人手検証 Issue へのコメント） | [verification.md](./verification.md) | 500 / 300 字 |
 | NG の Issue 本文 | [verification.md](./verification.md) | 1,500 字 |
-| まとめた人手検証 Issue 本文（追記後も） | [verification.md](./verification.md) | 1,500 字 |
-| `## 続きの人手検証` | [verification.md](./verification.md) | 200 字 |
 
 字数は見出しを含む markdown 全体の文字数（`wc -m`）で数える。
 
