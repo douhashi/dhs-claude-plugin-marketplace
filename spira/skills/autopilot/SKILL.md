@@ -238,8 +238,8 @@ Infisical が使えるかを検査する。
 
 #### 3-5. テスト環境
 
-ラインは `spira:do --defer-manual` で走り、人の手の受け入れ基準はループの終わりにメインセッションが `spira:verify` でまとめて確かめる。
-その検証がブラウザ未接続・ログイン切れで全項目「確かめられない」に倒れないよう、走る前にテスト環境を確かめる。
+ラインは `spira:do` で走り、人手によるテスト項目はループの終わりにメインセッションが `spira:verify` でまとめて確かめる。
+その検証がブラウザ未接続・ログイン切れで全項目が未実施に倒れないよう、走る前にテスト環境を確かめる。
 キックオフではデプロイしない（最新化はループの終わりの `spira:verify` が行う）。3-2 の結果によらず必ず行う。
 
 1. Skill ツールで `spira:deploy --check` を呼び、応答の 1 行目（`DEPLOY:` の行）・`場所:`・`URL:`・`理由:` の行を控える
@@ -255,7 +255,7 @@ Infisical が使えるかを検査する。
    | `見送り` | 止めずに `TEST_ENV=テスト環境なし（見送り: <理由>）` として 3-5 を終える |
 
    `確認済` で場所が `web` 以外のとき、ループの終わりの `spira:verify` はその場所（実機・自分のマシン）でユーザーと同じ経路の手段（adb・tmux・curl など）を使って確かめる。
-   `手段なし`・`見送り` のときは全項目を「確かめられない」にし、Open な `escalated` の人手検証 Issue 1 件に追記する
+   `手段なし`・`見送り` のときは、手元（`local`）の手段で確かめられる項目を確かめ、テスト環境が要る項目は元 Issue の `## 受け入れ検証` に未実施として残す
 3. `spira:verify` の Phase 3 と同じ手順でブラウザを確かめる。`mcp__claude-in-chrome__*` が deferred なら ToolSearch の 1 回の呼び出しで `tabs_context_mcp`・`tabs_create_mcp`・`tabs_close_mcp`・`navigate`・`get_page_text` を読み込み、
    `tabs_context_mcp`（`createIfEmpty: true`）→ `tabs_create_mcp` → `navigate` で URL を開き → `get_page_text` で画面を読む
 4. verify の Phase 3 の表と同じ基準で判定する

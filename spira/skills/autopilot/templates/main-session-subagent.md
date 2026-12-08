@@ -17,7 +17,7 @@
 2. 返ってきた進捗レポートを**手を加えずに**ユーザーへ表示する（`LAUNCH:` 行・`VERIFY:` 行と最終行の `NEXT:` 行は除く）
 3. `LAUNCH: <N> <Issue URL>` 行ごとに、Agent ツールでラインを起動する（1 つのメッセージでまとめて起動してよい）
    - `subagent_type: "general-purpose"`、`run_in_background: true`、description: `ライン #<N>`
-   - prompt: `{{DIR}}/context.md の「ライン規約」を Read して従ったうえで、spira:do スキルを引数 "<Issue URL> --defer-manual" で実行し、最後まで進めてください。`
+   - prompt: `{{DIR}}/context.md の「ライン規約」を Read して従ったうえで、spira:do スキルを引数 "<Issue URL>" で実行し、最後まで進めてください。`
    - 起動結果の agentId と `<N>` の対応を覚えておく
 4. レポート最終行の `NEXT:` で分岐する
 

@@ -1,7 +1,7 @@
 ---
 name: implement
 description: "GitHub Issue に基づいて実装・PR 作成・CI 監視を自律的に回す開発サイクル。implement, develop, build, 実装して、開発して"
-argument-hint: "<Issue URL> [--defer-manual]"
+argument-hint: "<Issue URL>"
 user-invocable: true
 ---
 
@@ -19,15 +19,13 @@ GitHub Issue ISSUE_URL の実装 → PR 作成 → CI 監視・マージの開�
 
 ## 入力の解析
 
-引数（`$ARGUMENTS`）から以下の変数を抽出してください。`--defer-manual` は Issue URL の前後どちらに置いてもよい。
+引数（`$ARGUMENTS`）から以下の変数を抽出してください。Issue URL の形をした引数だけを `ISSUE_URL` に採り、それ以外の引数（今は使わないフラグなど）は無視する。
 
 ```
-# 例: https://github.com/octocat/hello-world/issues/42 --defer-manual
-DEFER_MANUAL=false
+# 例: https://github.com/octocat/hello-world/issues/42
 for ARG in $ARGUMENTS; do
   case "$ARG" in
-    --defer-manual) DEFER_MANUAL=true ;;
-    *) ISSUE_URL="$ARG" ;;
+    */issues/[0-9]*) ISSUE_URL="$ARG" ;;
   esac
 done
 OWNER=$(echo "$ISSUE_URL" | sed -E 's|.*/([^/]+)/[^/]+/issues/[0-9]+$|\1|')
@@ -41,7 +39,6 @@ ISSUE_NO=$(echo "$ISSUE_URL" | grep -oE '[0-9]+$')
 | `OWNER` | リポジトリオーナー |
 | `REPOSITORY` | リポジトリ名 |
 | `ISSUE_NO` | ブランチ名・コミットメッセージ・PR タイトルなど番号が必要な箇所 |
-| `DEFER_MANUAL` | `true` なら Phase 5 で人手検証 Issue を起票せず、`## 完了報告` に後回しの行を書く（既定 `false`） |
 
 ## 共通オペレーション
 
@@ -59,7 +56,7 @@ Issue に書き込む全てのコメントは、書式と記述量の上限が�
 
 | 出力 | テンプレート |
 |:--|:--|
-| `## PR 作成` / `## 完了報告` / `## CI 修正打ち切り` / エスカレーション Issue / 人手検証 Issue | `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` |
+| `## PR 作成` / `## 完了報告` / `## CI 修正打ち切り` / エスカレーション Issue | `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` |
 | コミットメッセージ / PR タイトル / PR 本文 | `${CLAUDE_PLUGIN_ROOT}/templates/commit-and-pr.md` |
 
 共通ルール `${CLAUDE_PLUGIN_ROOT}/templates/_rules.md` も併せて読むこと。
@@ -123,7 +120,7 @@ git worktree add ../REPOSITORY-impl-ISSUE_NO -b impl-ISSUE_NO
 
 ### escalated ラベルの確保
 
-CI 修正打ち切り時と人手検証 Issue の起票で `escalated` ラベルを使用する。ラベルが存在しない場合は赤色（`d73a4a`）で作成すること。
+CI 修正打ち切り時のフォローアップ Issue の起票で `escalated` ラベルを使用する。ラベルが存在しない場合は赤色（`d73a4a`）で作成すること。
 
 ```
 gh label list --repo OWNER/REPOSITORY --search escalated --json name --jq '.[].name' | grep -x escalated || \
@@ -220,7 +217,7 @@ Agent ツール呼び出し:
      git branch -D impl-ISSUE_NO
      ```
    - Issue の `## 人手対応待ち` を示し、値を設定した後に同じ Issue で再実行すれば再開できるとユーザーに報告する
-3. implementer の `### 検証結果` に結果が `要verify` か `要人手` の行があっても、止める理由にしない。これらの検証は開発を止めないものとして扱い、PR 作成からマージまで進めて Phase 5 で人手検証 Issue に切り出すか、`DEFER_MANUAL` が `true` なら後回しにする（値が入るまで進まないものは setup の `人手対応待ち` で止まる）
+3. implementer の `### 検証結果` に結果が `要verify` か `要人手` の行があっても、止める理由にしない。これらの検証は開発を止めないものとして扱い、PR 作成からマージまで進め、Phase 5 の `## 完了報告` に件数を書く。項目は元 Issue の人手によるテスト項目に残り、`spira:verify` が確かめる（値が入るまで進まないものは setup の `人手対応待ち` で止まる）
 4. 「設計判断が必要な論点」が「なし」でなければ Phase 2.5 に進む。「なし」であれば Phase 3 に進む
 
 ### Phase 2.5: 設計判断（PO エージェント）
@@ -355,23 +352,7 @@ qa の返答の 1 行目で分岐する。
 
 ### Phase 5: 完了報告
 
-`## 実装内容` の検証結果に `要verify` か `要人手` の行が 1 行でもあり `DEFER_MANUAL` が `false` なら、`## 完了報告` の前に `escalated` ラベル付きの人手検証 Issue を 1 件起票する。どちらの行も無いとき、または `DEFER_MANUAL` が `true` のときは起票しない（後者は `## 完了報告` に後回しの行を書く）。
-タイトルと本文は `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の「人手検証 Issue のタイトル」「人手検証 Issue の本文」節に従い、本文は **1,500 字以内**とする。
-
-```
-mkdir -p .tmp
-cat > .tmp/spira-issue-ISSUE_NO.md <<'EOF'
-（テンプレートに沿った本文）
-EOF
-
-wc -m .tmp/spira-issue-ISSUE_NO.md          # 1,500 字以内であることを確認する
-gh issue create --repo OWNER/REPOSITORY \
-  --title "test(SCOPE): #ISSUE_NO の受け入れ基準を人の手で確かめる" \
-  --label escalated \
-  --body-file .tmp/spira-issue-ISSUE_NO.md
-```
-
-続けて `${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の `## 完了報告` 節を Read し、それに従って
+`${CLAUDE_PLUGIN_ROOT}/templates/completion-report.md` の `## 完了報告` 節を Read し、それに従って
 Issue にコメントを記録してください（見出し: `## 完了報告`・**500 字以内**）。これはオーケストレータが直接記録する。
 
 ```

@@ -18,7 +18,7 @@
    - prompt: `{{DIR}}/context.md に従い、見回りを 1 回行って進捗レポートを返してください。`
 2. 返ってきた進捗レポートを**手を加えずに**ユーザーへ表示する（`LAUNCH:` 行・`VERIFY:` 行と最終行の `NEXT:` 行は除く）
 3. `LAUNCH: <N> <Issue URL>` 行ごとに、ラインを起動する
-   - ライン指示: `{{DIR}}/context.md の「ライン規約」と「Orca ラインの終わり方」を Read して従ったうえで、spira:do スキルを引数 "<Issue URL> --defer-manual" で実行し、最後まで進めてください。`
+   - ライン指示: `{{DIR}}/context.md の「ライン規約」と「Orca ラインの終わり方」を Read して従ったうえで、spira:do スキルを引数 "<Issue URL>" で実行し、最後まで進めてください。`
    - `orca worktree list --repo path:{{ROOT}} --json` に表示名 `impl-<N>` のワークツリーが無ければ新しく作り、あれば（⚠️ の再試行）その `path` を `<WT>` として使う。
      `--repo` を外したり `name:impl-<N>` で指したりしない（別リポジトリにも同名の `impl-<N>` があり得るため。ワークツリーは常に `path:` で指す）
 
