@@ -32,6 +32,8 @@ FIRED_AT="$3"
 ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 # shellcheck disable=SC1091
 . "$ROOT/lib/common.sh"
+# shellcheck disable=SC1091
+. "$ROOT/lib/announce.sh"
 
 trap 'rm -f "$EVENT_FILE"' EXIT
 [ -n "$EVENT_FILE" ] && [ -f "$EVENT_FILE" ] || exit 0
@@ -106,20 +108,10 @@ fi
 [ -n "${src_text//[[:space:]]/}" ] || { log "empty text -> drop"; exit 0; }
 
 # --- POST the raw text to the broker (/announce) ---------------------------
-# `${var,,}` は bash 4 の構文。macOS の bash は 3.2 なので bad substitution になり、
-# cue が空 -> jq --argjson が壊れた body を作り -> broker が 422 を返す（実際に踏んだ）。
-cue_raw="$(printf '%s' "${TTS_NOTIFY_CUE:-}" | tr '[:upper:]' '[:lower:]')"
-case "$cue_raw" in true|1|yes|on) cue=true ;; *) cue=false ;; esac
-
-# preset 未設定なら送らない（broker の HAILER_DEFAULT_PRESET に委ねる）。
-if [ -n "${TTS_NOTIFY_PRESET:-}" ]; then
-  body="$(jq -cn --arg text "$src_text" --arg task "$task" \
-       --arg preset "$TTS_NOTIFY_PRESET" --argjson cue "$cue" \
-       '{text: $text, task: $task, preset: $preset, cue: $cue}')"
-else
-  body="$(jq -cn --arg text "$src_text" --arg task "$task" --argjson cue "$cue" \
-       '{text: $text, task: $task, cue: $cue}')"
-fi
+# 送り元の表示名はイベントの cwd（無ければ worker の PWD）から求める。
+cwd="$(printf '%s' "$event" | jq -r '.cwd // empty' 2>/dev/null)"
+label="$(source_label "${cwd:-$PWD}")"
+body="$(announce_body "$src_text" "$task" "$label")"
 
 # Cloudflare Access の service token（リモート broker のときだけ設定される）。
 # 両方揃っているときだけ送る（片方では Access を通れないので、中途半端な送信はしない）。
@@ -154,4 +146,4 @@ if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
   log "announce post failed (http=$http_code): $HAIL_URL/announce"; exit 0
 fi
 
-log "announced ($SOURCE) task=$task chars=${#src_text}"
+log "announced ($SOURCE) task=$task label=$label chars=${#src_text}"

@@ -26,6 +26,7 @@ dhs-claude-plugin-marketplace/
 │   ├── hooks/
 │   ├── bin/
 │   ├── lib/
+│   ├── tests/
 │   └── README.md
 ├── docs/                     # ドキュメント
 └── CLAUDE.md
@@ -70,6 +71,9 @@ Claude の Stop / Notification を hailer の broker（`POST /announce`）へ渡
   本文がまだファイルに無い。`lib/extract.py` が「今ターンのものか」を判定し、確定
   するまでバウンド付きで待つ（素朴に末尾を採ると常に 1 つ前のメッセージを読む）
 - **単一フライト**: atomic な `mkdir` ロックで、抽出〜POST 中の新イベントはドロップ（先がち）
+- **送り元 label**: `/announce` に `source: {app: "claude-code", label}` を付ける。label はイベントの
+  `cwd` から git で求め、本体は `Claude · <リポジトリ名>`、worktree は `Claude · <リポジトリ名>/<worktree 名>`、
+  git の管理外は `Claude · <作業ディレクトリ名>`（`lib/announce.sh`。テストは `tests/announce.sh`）
 - 詳細は `tts-notify/README.md`
 
 ## ドキュメント
