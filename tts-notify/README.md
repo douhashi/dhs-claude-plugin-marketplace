@@ -50,9 +50,12 @@ tts-notify/
 │   ├── hooks.json               # Stop/Notification → dispatch.sh
 │   └── dispatch.sh              # 薄い共通ディスパッチャ（新セッションへデタッチ→即 return）
 ├── bin/worker.sh                # デタッチ実行: 抽出 → broker /announce へ POST
-└── lib/
-    ├── common.sh                # 設定ロード/ログ/パス
-    └── extract.py               # transcript JSONL 抽出（stdlib のみ）
+├── lib/
+│   ├── common.sh                # 設定ロード/ログ/パス
+│   ├── announce.sh              # 送り元 label と /announce 本文の組み立て（bash 3.2 互換）
+│   └── extract.py               # transcript JSONL 抽出（stdlib のみ）
+└── tests/
+    └── announce.sh              # lib/announce.sh のテスト（git・jq を使う）
 ```
 
 2 イベントは **単一 `dispatch.sh`**（引数で差分）に集約。dispatch はイベント JSON を
@@ -73,8 +76,15 @@ Claude Code を一切ブロックしない（`setsid` が無い macOS では pyt
      取り出す（最大 `TTS_NOTIFY_TRANSCRIPT_WAIT` 秒バウンドでフラッシュ待ち）→
      task `claude-stop`。確定しないまま時間切れなら**ドロップ**する（前ターンを読み
      直すより黙るほうが正しい）
-   - `POST $HAIL_URL/announce` に `{text, task, preset?, cue}` を送る。
+   - `POST $HAIL_URL/announce` に `{text, task, preset?, cue, source}` を送る。
      broker は **202 で即返し**、要約と配送はバックグラウンドで行う
+   - `source` は `{app: "claude-code", label}`。label はイベントの `cwd`（無ければ
+     worker の `PWD`）から git で求め、broker が通知のタイトルなどに使う
+     - リポジトリ本体: `Claude · <リポジトリ名>`
+     - worktree: `Claude · <リポジトリ名>/<worktree 名>`（リポジトリ名は本体の
+       ディレクトリ名。worktree を並べてもどのリポジトリの作業か分かるように）
+     - git の管理外: `Claude · <作業ディレクトリ名>`
+     - サブディレクトリで発火してもリポジトリ（worktree）のトップで決まる
 
 broker 側が preset/task を解決できない場合は同期で **400** が返るので、設定ミスは
 `worker.log` にはっきり出る（無言で消えない）。
@@ -136,8 +146,8 @@ chmod 600 ~/.config/tts-notify/env
 
 ## デバッグ
 
-`~/.cache/tts-notify/worker.log` を見る（`announced` / `busy -> drop` /
-`... -> drop` の理由が出る）。手動実行:
+`~/.cache/tts-notify/worker.log` を見る（`announced`（送った `label` 付き） /
+`busy -> drop` / `... -> drop` の理由が出る）。手動実行:
 
 ```sh
 echo '{"message":"テスト"}' > /tmp/e.json
@@ -157,6 +167,12 @@ CLAUDE_PLUGIN_ROOT=$PWD/tts-notify tts-notify/bin/worker.sh stop /tmp/e.json "$(
 
 ```sh
 python3 tts-notify/lib/extract.py <transcript.jsonl> --fired-at "$(date +%s)" --wait 5
+```
+
+送り元 label と本文の組み立ては、テストで確かめられる（macOS の bash 3.2 でも通る）:
+
+```sh
+bash tts-notify/tests/announce.sh
 ```
 
 要約結果そのものは broker のログに出る（`announced task=... preset=...`）。
