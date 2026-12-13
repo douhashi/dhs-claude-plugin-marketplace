@@ -129,6 +129,21 @@ dhs-claude-plugin-marketplace/
 │   │   ├── clean-line.sh      # 中断・失敗したラインの impl-N を片付ける。Orca の */impl-N はワークツリーを残して既定ブランチに戻す（autopilot / orchestrator 共通）
 │   │   └── finish-line.sh     # 完了した Orca のラインのワークツリー impl-N とブランチ */impl-N を削除する（orchestrator）
 │   └── README.md
+├── handoff/                   # プラグイン: Orca に渡した作業の見張りと片付け
+│   ├── .claude-plugin/
+│   │   └── plugin.json
+│   ├── skills/
+│   │   └── handoff/
+│   │       ├── SKILL.md
+│   │       └── templates/     # ワーカーへの指示・報告の書式
+│   │           ├── worker-spec.md
+│   │           └── report.md
+│   ├── scripts/
+│   │   ├── cleanup.sh         # 取り込み済みのワーカーのワークツリーとブランチを削除する
+│   │   └── ledger.sh          # 起動したワーカーの台帳を書く
+│   ├── tests/
+│   │   └── cleanup.sh         # cleanup.sh・ledger.sh のテスト
+│   └── README.md
 ├── docs/
 │   ├── plugin-spec.md
 │   ├── skills-spec.md
