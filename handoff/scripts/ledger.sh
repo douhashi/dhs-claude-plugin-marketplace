@@ -3,7 +3,7 @@
 # handoff が起動したワーカーの台帳を書く。1 ワーカー 1 ファイルで、
 #   ${XDG_STATE_HOME:-$HOME/.local/state}/handoff/workers/<Dispatch ID>.json
 # に dispatch・run・root・worktree・branch・status・reason・started_at・updated_at を置く。
-# 書き手は見張るセッションだけで、同じディレクトリの一時ファイルに書いてから mv で置き換える（ロック不要）。
+# 書き手は見張るセッションと sweep.sh で、同じディレクトリの一時ファイルに書いてから mv で置き換える（ロック不要）。
 #
 # 使い方:
 #   ledger.sh add DISPATCH RUN ROOT WORKTREE BRANCH   status=running で新しく書く

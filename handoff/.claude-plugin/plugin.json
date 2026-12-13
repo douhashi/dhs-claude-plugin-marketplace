@@ -1,7 +1,7 @@
 {
   "name": "handoff",
-  "version": "0.1.0",
-  "description": "Orca の監督つきワーカーに作業を渡し、終わりを見張って、取り込み済みならワークツリーとブランチを片付けるプラグイン",
+  "version": "0.2.0",
+  "description": "Orca の監督つきワーカーに作業を渡し、終わりを見張って、取り込み済みならワークツリーとブランチを片付け、見張るセッションが先に終わって残ったワーカーも回収するプラグイン",
   "repository": "https://github.com/douhashi/dhs-claude-plugin-marketplace",
   "license": "MIT",
   "keywords": [
