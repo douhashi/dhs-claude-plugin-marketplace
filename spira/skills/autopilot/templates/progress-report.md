@@ -158,7 +158,7 @@ NEXT: wait
 
 （「今回の出来事の書き方」に従う）
 
-（ここに [blocker-guide.md](./blocker-guide.md) の「環境変数の設定」節か「エスカレーション」節を、orchestrator 用の再開方法で続ける）
+（ここに [blocker-guide.md](./blocker-guide.md) の「環境変数の設定」節・「エスカレーション」節・「まとめて検証の上限」節のうち当てはまるものを、orchestrator 用の再開方法で続ける）
 
 **ループ対象の全体像**
 
