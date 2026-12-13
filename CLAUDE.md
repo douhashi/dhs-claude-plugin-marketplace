@@ -32,10 +32,13 @@ dhs-claude-plugin-marketplace/
 │   ├── .claude-plugin/
 │   │   └── plugin.json
 │   ├── skills/
-│   │   └── handoff/
+│   │   ├── handoff/
+│   │   │   ├── SKILL.md
+│   │   │   └── templates/    # ワーカーへの指示・報告の書式
+│   │   └── sweep/
 │   │       ├── SKILL.md
-│   │       └── templates/    # ワーカーへの指示・報告の書式
-│   ├── scripts/              # cleanup.sh（片付け）・ledger.sh（台帳）
+│   │       └── templates/    # 回収の報告の書式
+│   ├── scripts/              # cleanup.sh（片付け）・ledger.sh（台帳）・sweep.sh（回収）
 │   ├── tests/
 │   └── README.md
 ├── docs/                     # ドキュメント
@@ -89,13 +92,15 @@ Claude の Stop / Notification を hailer の broker（`POST /announce`）へ渡
 ### handoff
 
 作業を Orca の監督つきワーカー（`orca orchestration worker-start`）に新しいワークツリーで渡し、
-終わりを見張って片付けるプラグイン。spira に依存せず、どのリポジトリでも使える。
+終わりを見張って片付けるプラグイン。見張るセッションが先に終わって残ったワーカーも回収できる。spira に依存せず、どのリポジトリでも使える。
 
 - **渡して見張る**: スキル `handoff:handoff` が指示をテンプレート（`skills/handoff/templates/worker-spec.md`）で組み立てて起動し、
   裏の `orca orchestration check --wait` で `worker_done`・`question`・`escalation` を待って扱う。Orca の中（`ORCA_PANE_KEY` あり）でだけ動く
 - **取り込み済みだけ片付ける**: `worker_done` が `succeeded` で、未コミットの変更がなく、PR が MERGED か既定ブランチの祖先のときだけ、
   `scripts/cleanup.sh` がワークツリーとローカル・リモートのブランチを削除する。満たさなければ残して理由を報告する（テストは `tests/cleanup.sh`）
 - **台帳**: `scripts/ledger.sh` が `${XDG_STATE_HOME:-$HOME/.local/state}/handoff/workers/<Dispatch ID>.json` に 1 ワーカー 1 ファイルで記録する
+- **残ったワーカーの回収**: スキル `handoff:sweep` が、台帳の `cleaned` でないワーカーを `scripts/sweep.sh` で Orca（`worker-show`）と GitHub（`cleanup.sh`）から読み直し、
+  見張りと同じ条件で片付けて台帳を更新し、残したもの・走行中のものを理由付きの表で報告する。走行中のワーカーの見張りは再開しない（テストは `tests/sweep.sh`）
 - 詳細は `handoff/README.md`
 
 ## ドキュメント

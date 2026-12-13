@@ -133,16 +133,22 @@ dhs-claude-plugin-marketplace/
 │   ├── .claude-plugin/
 │   │   └── plugin.json
 │   ├── skills/
-│   │   └── handoff/
+│   │   ├── handoff/
+│   │   │   ├── SKILL.md
+│   │   │   └── templates/     # ワーカーへの指示・報告の書式
+│   │   │       ├── worker-spec.md
+│   │   │       └── report.md
+│   │   └── sweep/
 │   │       ├── SKILL.md
-│   │       └── templates/     # ワーカーへの指示・報告の書式
-│   │           ├── worker-spec.md
+│   │       └── templates/     # 回収の報告の書式
 │   │           └── report.md
 │   ├── scripts/
 │   │   ├── cleanup.sh         # 取り込み済みのワーカーのワークツリーとブランチを削除する
-│   │   └── ledger.sh          # 起動したワーカーの台帳を書く
+│   │   ├── ledger.sh          # 起動したワーカーの台帳を書く
+│   │   └── sweep.sh           # 台帳に残ったワーカーを読み直して片付け、台帳を更新する
 │   ├── tests/
-│   │   └── cleanup.sh         # cleanup.sh・ledger.sh のテスト
+│   │   ├── cleanup.sh         # cleanup.sh・ledger.sh のテスト
+│   │   └── sweep.sh           # sweep.sh のテスト
 │   └── README.md
 ├── docs/
 │   ├── plugin-spec.md
