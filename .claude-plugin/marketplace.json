@@ -13,6 +13,11 @@
       "name": "tts-notify",
       "source": "./tts-notify",
       "description": "Claude の Stop / Notification を hailer の broker (POST /announce) へ渡し、音声読み上げ＋通知するフックプラグイン"
+    },
+    {
+      "name": "handoff",
+      "source": "./handoff",
+      "description": "Orca の監督つきワーカーに作業を渡し、終わりを見張って、取り込み済みならワークツリーとブランチを片付けるプラグイン"
     }
   ]
 }

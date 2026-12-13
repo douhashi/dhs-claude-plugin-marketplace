@@ -8,6 +8,7 @@ Claude Code プラグインのローカルマーケットプレイス。
 |:--|:--|
 | [spira](./spira/) | 自律的な開発サイクル（設計 → 実装 → レビュー → QA）を支援するツール群 |
 | [tts-notify](./tts-notify/) | Claude の Stop / Notification を hailer の broker へ渡し、音声読み上げ＋モバイル通知するフックプラグイン |
+| [handoff](./handoff/) | 作業を Orca の監督つきワーカーに渡し、終わりを見張って、取り込み済みならワークツリーとブランチを片付ける |
 
 ## セットアップ
 
@@ -30,6 +31,7 @@ Claude Code プラグインのローカルマーケットプレイス。
 ```
 /plugin install spira@dhs-claude-plugin-marketplace
 /plugin install tts-notify@dhs-claude-plugin-marketplace
+/plugin install handoff@dhs-claude-plugin-marketplace
 ```
 
 シェルからも同じことができます。
@@ -90,6 +92,13 @@ dhs-claude-plugin-marketplace/
 │   ├── hooks/
 │   ├── bin/
 │   ├── lib/
+│   └── README.md
+├── handoff/                   # プラグイン: Orca に渡した作業の見張りと片付け
+│   ├── .claude-plugin/
+│   │   └── plugin.json
+│   ├── skills/
+│   ├── scripts/
+│   ├── tests/
 │   └── README.md
 ├── scripts/                   # プラグインの一括インストール／更新
 └── docs/
