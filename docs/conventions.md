@@ -126,8 +126,10 @@ dhs-claude-plugin-marketplace/
 │   │   └── completion-report.md
 │   ├── scripts/               # スキル・エージェントが共有するシェルスクリプト
 │   │   ├── claimed-issues.sh  # 並べて回すほかのループのラインが担当している Issue を列挙する（autopilot / orchestrator 共通）
-│   │   ├── clean-line.sh      # 中断・失敗したラインの impl-N を片付ける。Orca の */impl-N はワークツリーを残して既定ブランチに戻す（autopilot / orchestrator 共通）
-│   │   └── finish-line.sh     # 完了した Orca のラインのワークツリー impl-N とブランチ */impl-N を削除する（orchestrator）
+│   │   ├── clean-line.sh      # 完了せずに終わったラインの impl-N を作業ごと片付ける（autopilot / orchestrator 共通）
+│   │   ├── finish-line.sh     # 完了したラインの impl-N を片付ける。未コミットの変更・未マージのコミットがあれば残す（orchestrator）
+│   │   └── line-status.sh     # T3 Code のラインが終わったかを Issue と PR の状態で決める（autopilot のメインセッション）
+│   ├── tests/                 # scripts/ のテスト（lib/ に共通処理）
 │   └── README.md
 ├── docs/
 │   ├── plugin-spec.md
@@ -181,3 +183,6 @@ Conventional Commits スタイル（`<type>(<scope>): <説明>`）で書く。
 ## テスト
 
 機能追加・変更後は必ず `claude --plugin-dir .` でローカルテストを行う。
+
+シェルスクリプトのテストは `<プラグイン>/tests/*.sh` に置き、`bash <パス>` で実行する。依存なしの bash で書き、一時ディレクトリだけを使い、失敗があれば非 0 で終える。
+`spira/scripts/` のスクリプトを変えたら `spira/tests/` をすべて通す。`gh` はスタブ、origin は一時の bare リポジトリにし、実在のリポジトリ・リモートに触れない。

@@ -414,7 +414,7 @@ URL: <url>
 1. **最新化** — デフォルトブランチを `git pull`
    - **中断したラインの片付け** — 前回の `state.md` のライン表に残った Issue（Open で、`#N の CI 失敗` の escalated Issue が無いもの）だけ、
      `impl-N` の worktree・ブランチ・未マージ PR を `scripts/clean-line.sh` で片付ける（未マージ PR は閉じてやり直す。計画は残して再利用する。
-     Orca のライン（ブランチ `*/impl-N`）はワークツリーを残し、既定ブランチに戻す）
+     T3 Code のラインは、スレッドが動いていれば何も片付けずに終了し、中断中なら残して知らせる）
 2. **確認** — ロードマップと Open Issue から着手見込みと依存を把握
 3. **前提条件の検査** — 欠けていたら案内して終了
    - gh 認証・origin
@@ -433,8 +433,8 @@ URL: <url>
    ユーザーと決めた未記載 Open Issue を載せる PR をマージする。載せないと決まったものは今回のループの対象外として記録する
    （ロードマップが無い場合は整理を飛ばし、着手順は番号順になる）
 5. **書き出し** — `.tmp/spira-autopilot/<ループ名>/context.md`（ルール・進め方）と `state.md`（状態）。
-   「メインセッションの進め方」は `ORCA_PANE_KEY` の有無で、サブエージェント版か Orca 版を書き出す
-6. **案内** — ループ前の `bypassPermissions` と `--chrome` での起動（`claude --chrome --permission-mode bypassPermissions`）と、`/clear` 後に実行するプロンプトを提示
+   「メインセッションの進め方」は `T3CODE_THREAD_ID` の有無で、サブエージェント版か T3 Code 版を書き出す
+6. **案内** — ループ前の `bypassPermissions` と `--chrome` での起動（`claude --chrome --permission-mode bypassPermissions`）と、`/clear` 後に実行するプロンプトを提示（T3 Code の中では、本体のチェックアウトで Full access の新しいスレッドを開いて送る形で案内する）
 
 ```bash
 /spira:autopilot              # ループ名 main・最大 5 ライン
@@ -466,7 +466,7 @@ URL: <url>
 |:--|:--|
 | メインセッション | orchestrator の起動 → 報告の表示 → `LAUNCH:` 行のラインを起動 → ラインの終了を待って `lines/N.done` に記録（`NEXT: wait / halt / done`）→ halt / done で `VERIFY:` 行があれば `spira:verify` を呼んで結果を表示（`ng=` が 1 以上なら orchestrator に戻る） |
 | `spira:orchestrator` | 終わったラインの回収 → 見つかった Issue の判定とロードマップ PR → ブロッカーの再確認 → `spira:pick --exclude` で選んで依存を確認 → ラインの起動を `LAUNCH:` 行で依頼 → ループの終わりならロードマップの整合修正とまとめて検証の対象の記録（`VERIFY:` 行）→ 進捗を表で報告 |
-| ライン | メインセッションが起動するバックグラウンドの `general-purpose` サブエージェント（Orca 管理下では Orca の監督つきワーカー。下の「Orca 管理下のライン」）。context.md の「ライン規約」に従い `spira:do <Issue URL>` を最後まで実行 |
+| ライン | メインセッションが起動するバックグラウンドの `general-purpose` サブエージェント（T3 Code の中では T3 Code のスレッド。下の「T3 Code の中のライン」）。context.md の「ライン規約」に従い `spira:do <Issue URL>` を最後まで実行 |
 
 - 同時に走るラインは最大 5 本（`--lines <N>` で変更できる。値は `context.md` の最大ライン数に書き出される）。依存が未完了の Issue は見送る
 - 進捗レポートは「現在のライン → 今回の出来事 → 次 → ループ対象の全体像」の順
@@ -477,8 +477,10 @@ URL: <url>
 - サブエージェントのラインでは、メインセッションがラインの完了通知を受けると、agentId・status・usage（トークン・ツール回数・所要時間）を `.tmp/spira-autopilot/<ループ名>/lines/N.done` に書く。
   orchestrator はそれを終了の印として回収し、`state.md` の結果表に agentId・セッション ID・トークン・ツール・所要を残す
 - サブエージェントのラインの会話は `<CLAUDE_CONFIG_DIR>/projects/<slug>/<セッション ID>/subagents/agent-<agentId>.jsonl` に記録され、⚠️ / 🆘 の報告にはそのパスが添えられる
-- ⚠️（完了せずに終わった）ラインは、再試行の前に `spira:do` が残した `impl-N` の worktree・ブランチ・未マージ PR を `scripts/clean-line.sh` で片付ける
-- 走行中のラインが 🧪 CI かどうかは、`## PR 作成` コメントではなく head が `impl-N`（Orca のラインは `/impl-N` で終わるブランチ）の Open PR の有無で判定する
+- ⚠️（完了せずに終わった）と ⛔（人手対応待ち）のラインは、残した `impl-N` の worktree・ブランチ・未マージ PR を `scripts/clean-line.sh` で片付ける
+- ✅ のラインに `impl-N` の worktree・ブランチが残っていれば、`scripts/finish-line.sh` で片付ける（未コミットの変更・未マージのコミットがあれば残して報告する）
+- `impl-N` のブランチが既にある Issue は、ライン以外の作業とみなして投入を見送る
+- 走行中のラインが 🧪 CI かどうかは、`## PR 作成` コメントではなく head が `impl-N` の Open PR の有無で判定する
 - 並行するラインの Issue コメント・本文は、Issue 番号付きの一時ファイル（`.tmp/spira-comment-<Issue 番号>.md` など）を経て投稿するため衝突しない
 - 人手によるテスト項目の検証だけが残るラインは止まらない。ラインは `spira:do` でマージまで進め、`## 完了報告` に件数の行を残す
 - ループ終了時（done / halt）に、orchestrator は結果表で ✅ の Issue のうち `state.md` の「受け入れ検証」節に無いものを対象として同節に記録し、報告の「まとめて検証」節と `VERIFY: <番号…>` 行で渡す（対象 0 件なら出さない）。
@@ -500,29 +502,27 @@ URL: <url>
   - 続けられない: 原因がデフォルトブランチ側にありどのラインでも同じ失敗が起きる／同じ原因の失敗が複数の Issue で起きている／未完了の Issue がすべてそれに依存している
   - 続けられないと判定したら新しいラインを起動せず、走行中のラインが終わってから手順を案内して終了する。escalated Issue がクローズされれば続きから再開できる
 
-#### Orca 管理下のライン
+#### T3 Code の中のライン
 
-Orca の中（`ORCA_PANE_KEY` があるセッション）で autopilot を実行すると、ラインは `orca orchestration` の監督つきワーカーとして Orca 上で走ります。
+T3 Code の中（`T3CODE_THREAD_ID` があるセッション）で autopilot を実行すると、ラインは Issue ごとの T3 Code のスレッドとして走ります。会話を開いて読み、途中で話しかけられます。
 
-- メインセッションは Run を 1 つ作り（`run-create`）、ラインごとに `worker-start --worktree new-top-level --repo path:<リポジトリ> --name impl-<N> --agent claude` で起動し、`orca worktree set --worktree path:<ワークツリー> --issue` で Issue を紐付ける。
-  ワークツリーは常に `orca worktree list --repo path:<リポジトリ>` で引いた `path:` で指す（`name:impl-<N>` はリポジトリをまたいで一致し、別リポジトリの同名ワークツリーを掴むため使わない）
-- 起動したラインの claude は Orca の設定で権限確認なし（`--dangerously-skip-permissions`）で走る前提。Orca の設定で無効にしていると、ラインは許可待ちで止まる
-- ラインの終了は `orca orchestration check --wait --types "worker_done,escalation,question"` を `run_in_background` の Bash で待って知る（ポーリングのスクリプトは使わない）
-- ラインは Orca が指示の先頭に差し込む前置きのコマンドで `worker_done` を送る。Issue が CLOSED なら `succeeded`、人手対応待ち・CI 修正打ち切り（escalated）・その他は `failed`。前置きの heartbeat は送らない（生存は `projection.liveness` で判定する）。`ask` は使わず、判断は `spira:do` の PO に任せる（`question` が届いたら、メインセッションは「自分で判断して進めよ」と返す）
-- `worker_done` を受けたら `lines/N.done` を書き（`agentId`・usage は `—`、`status` は outcome、`dispatch`・`worktree` を記録）、`worker-release` でそのラインのターミナルを閉じる（ワークツリーはここでは残る）
-- 印を残さずに止まったラインは、空の待機が 2 回続いたら `worker-list` を見て、`projection.liveness` が `exited` のときだけ ⚠️ として回収する（`unverifiable` は待ち続ける）
-- 結果表の `ワークツリー` にラインが走ったワークツリーのパスが残り、⚠️ / 🆘 の報告にはそのパスが添えられる
-- ⚠️ の再試行はワークツリーを残して使い回す。`clean-line.sh` は `*/impl-N` の Open PR を閉じ、ワークツリーを既定ブランチに `reset --hard` で戻す。
-  メインセッションは同じリポジトリに表示名 `impl-<N>` のワークツリーがあれば `--worktree path:<そのパス>` で起動する（そのため失敗したラインの作業内容はローカルからも消える）
-- ✅ のラインは、orchestrator が回収時に `finish-line.sh` でワークツリー `impl-<N>` を Orca の登録ごと削除し、ローカル・リモートのブランチ `*/impl-<N>` も消す（スカッシュマージでは Orca がブランチを残すため）。
-  ループが終わる見回り（`done` / `halt`）では、結果表で ✅ のラインの残りをまとめて片付ける。走行中のラインがある見回りではまとめて削除しない
+- 始め方: このプロジェクトで、ワークツリーを作らずに Full access の新しいスレッドを開き、キックオフと、案内されたプロンプトをそれぞれ送る。
+  本体のチェックアウトでない、T3 Code の道具（`mcp__t3-code__*`）が使えない、前回のラインのスレッドが動いている、のどれかならキックオフは案内して終了する
+- 起動: メインセッションが `t3_thread_launch` で、既定ブランチの最新から専用のワークツリー（ブランチ `impl-N`）を作って起動する。
+  起動の前に `lines/N.thread` へ照合用の ID を書き、途中で切れても二重に起動せずに再開する
+- 終了の判定: スレッドの完了の知らせではなく、`scripts/line-status.sh` が Issue と PR の状態で決める（`blocked` / `closed` / `escalated` だけが終わり）。CI を待って番を終えたラインは終わったとみなさない
+- 途中で番を終えたライン: 続きを頼む。Issue も PR も進まないまま続けて 3 回頼んだら ⚠️ として回収する
+- 中断したライン: 続きを頼まずに 1 度知らせ、15 分たっても中断のままなら ✋ として手放す。作業・ブランチ・スレッドは残し、再試行もしない。そのスレッドで続けて Issue がクローズされれば ✅ に改める
+- 片付け: ✅ のラインは `scripts/finish-line.sh` でワークツリーとローカル・リモートのブランチ `impl-N` を消し、スレッドを settle する。
+  未コミットの変更か未マージのコミットがあれば何も消さず、settle もせずに理由を報告する。⚠️ / ⛔ / 🆘 / ✋ のスレッドは settle しない
+- 結果表の `スレッド` にリンクが残り、⚠️ / ✋ / 🆘 の報告にも添えられる
 
 出力の書式は `skills/autopilot/templates/` で定義しています。
 
 | 出力 | テンプレート |
 |:--|:--|
 | ループのコンテキスト | `context.md` |
-| メインセッションの進め方 | `main-session-subagent.md`（サブエージェント版）／ `main-session-orca.md`（Orca 版） |
+| メインセッションの進め方 | `main-session-subagent.md`（サブエージェント版）／ `main-session-t3.md`（T3 Code 版） |
 | ループの状態 | `state.md` |
 | キックオフ報告 | `kickoff-report.md` |
 | 進捗レポート | `progress-report.md` |
@@ -596,8 +596,11 @@ spira/
 │   ├── roadmap-pr.md      # ロードマップの行・追加位置・整合の規則・PR（sync-roadmap / orchestrator 共通）
 │   └── completion-report.md
 ├── scripts/
-│   ├── clean-line.sh      # 中断・失敗したラインの impl-N（worktree・ブランチ・未マージ PR）を片付ける。Orca の */impl-N はワークツリーを残して既定ブランチに戻す（autopilot / orchestrator 共通）
-│   └── finish-line.sh     # 完了した Orca のラインのワークツリー impl-N を Orca の登録ごと削除し、ブランチ */impl-N をローカル・リモートとも消す（orchestrator）
+│   ├── claimed-issues.sh  # ほかのループのラインが担当している Issue を列挙する（autopilot / orchestrator 共通）
+│   ├── clean-line.sh      # 完了せずに終わったラインの impl-N（worktree・ブランチ・未マージ PR）を片付ける（autopilot / orchestrator 共通）
+│   ├── finish-line.sh     # 完了したラインの impl-N（worktree・ブランチ）を片付ける。未コミットの変更・未マージのコミットがあれば残す（orchestrator）
+│   └── line-status.sh     # T3 Code のラインが終わったかを Issue と PR の状態で決める（メインセッション）
+├── tests/                 # scripts/ のテスト
 └── README.md
 ```
 
@@ -661,6 +664,14 @@ spira は以下のラベルを作成・運用します。
 
 ```bash
 claude --plugin-dir .
+```
+
+### スクリプトのテスト
+
+依存なしの bash で動く（`gh` はスタブ、origin は一時の bare リポジトリ）。
+
+```bash
+for t in tests/*.sh; do bash "$t" || break; done
 ```
 
 ### デバッグ
