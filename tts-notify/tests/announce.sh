@@ -61,9 +61,9 @@ assert_json "body: preset 無し" "$body" \
    and .source.app == "claude-code" and .source.label == "Claude · hailer"
    and (has("preset") | not)'
 
-body="$(TTS_NOTIFY_PRESET=sophie TTS_NOTIFY_CUE=false announce_body "本文" "claude-notification" "Claude · hailer/impl-42")"
+body="$(TTS_NOTIFY_PRESET=juno TTS_NOTIFY_CUE=false announce_body "本文" "claude-notification" "Claude · hailer/impl-42")"
 assert_json "body: preset 有り" "$body" \
-  '.preset == "sophie" and .cue == false and .task == "claude-notification"
+  '.preset == "juno" and .cue == false and .task == "claude-notification"
    and .source.app == "claude-code" and .source.label == "Claude · hailer/impl-42"'
 
 if [ "$failures" -ne 0 ]; then
