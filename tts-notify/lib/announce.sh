@@ -12,8 +12,11 @@
 #   - git の管理外       : Claude · <dir の basename>
 #   リポジトリ名は worktree からでも本体（共通 git dir）の側から取る。Orca などで
 #   worktree を並べると、worktree 名だけではどのリポジトリの作業か分からないため。
+#   hailer は source.label を 64 文字までしか受け付けず、超えると 422 で知らせごと拒む
+#   ので、長い名前は先頭 63 文字 + … に切り詰める。bash の ${#var} や cut は数え方が
+#   ロケールと実装で変わるため、常に文字で数える jq を使う。
 source_label() {
-  local dir="$1" toplevel="" git_dir="" common_dir="" repo
+  local dir="$1" toplevel="" git_dir="" common_dir="" name
   {
     read -r toplevel && read -r git_dir && read -r common_dir
   } <<EOF
@@ -21,21 +24,20 @@ $(git -C "$dir" rev-parse --path-format=absolute \
     --show-toplevel --git-dir --git-common-dir 2>/dev/null)
 EOF
   if [ -z "$common_dir" ]; then
-    printf 'Claude · %s\n' "$(basename "$dir")"
-    return
+    name="$(basename "$dir")"
+  else
+    if [ "$(basename "$common_dir")" = ".git" ]; then
+      name="$(basename "$(dirname "$common_dir")")"
+    else
+      name="$(basename "$common_dir" .git)"
+    fi
+    if [ "$git_dir" != "$common_dir" ]; then
+      name="$name/$(basename "$toplevel")"
+    fi
   fi
 
-  if [ "$(basename "$common_dir")" = ".git" ]; then
-    repo="$(basename "$(dirname "$common_dir")")"
-  else
-    repo="$(basename "$common_dir" .git)"
-  fi
-
-  if [ "$git_dir" = "$common_dir" ]; then
-    printf 'Claude · %s\n' "$repo"
-  else
-    printf 'Claude · %s/%s\n' "$repo" "$(basename "$toplevel")"
-  fi
+  jq -rn --arg label "Claude · $name" \
+    '$label | if length > 64 then .[:63] + "…" else . end'
 }
 
 # announce_body <text> <task> <label>
