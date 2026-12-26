@@ -109,8 +109,8 @@ cat > ~/.config/tts-notify/env <<'EOF'
 HAIL_URL=https://<admin-host>
 CF_ACCESS_CLIENT_ID=<...>.access
 CF_ACCESS_CLIENT_SECRET=<...>
-# 声と口調を同時に決める。省略すると broker の HAILER_DEFAULT_PRESET に従う
-TTS_NOTIFY_PRESET=sophie
+# 声と口調を同時に決める。juno が Claude Code 用の声。省略すると broker の HAILER_DEFAULT_PRESET に従う
+TTS_NOTIFY_PRESET=juno
 EOF
 chmod 600 ~/.config/tts-notify/env
 ```
@@ -137,7 +137,7 @@ chmod 600 ~/.config/tts-notify/env
 | `HAIL_URL` | `http://127.0.0.1:8080` | hailer broker のベース URL（`hail` CLI と共通） |
 | `CF_ACCESS_CLIENT_ID` | （無し） | Cloudflare Access の service token。リモート broker のときのみ |
 | `CF_ACCESS_CLIENT_SECRET` | （無し） | 同上。**両方揃ったときだけ**ヘッダを送る |
-| `TTS_NOTIFY_PRESET` | （無し＝broker の既定） | 声と口調（`fenrys`/`gena`/`sophie`） |
+| `TTS_NOTIFY_PRESET` | （無し＝broker の既定） | 声と口調。hailer の `presets/` にある名前（`gena`/`iris`/`juno`/`sophie`）から選ぶ。Claude Code には `juno` を使う |
 | `TTS_NOTIFY_CUE` | `true` | 先頭で開始音を鳴らすか（`true`/`false`） |
 | `TTS_NOTIFY_TRANSCRIPT_WAIT` | `5` | transcript フラッシュ待ち秒（実測遅延は約 150ms。`0` にすると待たないのでほぼ確実に取り逃す） |
 | `TTS_NOTIFY_CACHE` | `~/.cache/tts-notify` | ロック/ログ置き場（`worker.log`） |
