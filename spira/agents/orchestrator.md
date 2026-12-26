@@ -46,7 +46,7 @@ model: inherit
 
 ## 手順
 
-最初に次の 4 ファイルを Read する。`context.md` の値（ループ名・作業ディレクトリ・ルート・リポジトリ・シークレットの置き場所・Infisical 環境・シークレットのファイル・最大ライン数など）を以降の `SLUG` / `DIR` / `ROOT` / `REPO` / `STORE` / `ENV` / `ENV_FILE` / `BRANCH` / `MAX_LINES` として使う。
+最初に次の 4 ファイルを Read する。`context.md` の値（ループ名・作業ディレクトリ・ルート・リポジトリ・シークレットの置き場所・Infisical 環境・シークレットのファイル・最大ライン数・ラインの起動方法など）を以降の `SLUG` / `DIR` / `ROOT` / `REPO` / `STORE` / `ENV` / `ENV_FILE` / `BRANCH` / `MAX_LINES` / `LINE_MODE` として使う。
 
 - 呼び出し時に渡された `context.md`
 - 同じディレクトリの `state.md`
@@ -81,13 +81,14 @@ git -C ROOT pull --ff-only --quiet
 test -f "$LINES/N.done"   # 真なら終了している（メインセッションがラインの終了を受けて書く）
 ```
 
-**終わっている場合**は、上から順に最初に当てはまる結果とする（`N.done` の `status` では判定しない）。
+**終わっている場合**は、上から順に最初に当てはまる結果とする（`N.done` の `status` は `interrupted` だけを見る）。
 
 | 条件 | 結果 |
 |:--|:--|
 | `$LINES/N.blocked.md` がある | ⛔（表の変数をブロッカー表に `未解消` で追加する） |
 | `gh issue view N --repo REPO --json state --jq .state` が `CLOSED` | ✅ |
 | タイトルに `#N の CI 失敗` を含む Open な `escalated` Issue がある | 🆘 |
+| `N.done` の `status` が `interrupted` | ✋（人が続けられるよう作業を残す。`再試行` は増やさない） |
 | 上記以外 | ⚠️（結果表の `再試行` を 1 増やす） |
 
 ```bash
@@ -98,32 +99,45 @@ gh issue list --repo REPO --label escalated --state open --json number,title \
 判定したら次を行い、ライン表の行を `—` に戻す。
 
 1. 結果表に 1 行追記し（同じ Issue の行が既にあれば最新のラインの値で更新する）、対象 Issue 表の状態を結果の記号に更新する。
-   `agentId`・`ワークツリー`・`トークン`・`ツール`・`所要` は `N.done` の `agentId`・`worktree`・`tokens`・`tool_uses`・`duration_ms` から取り、`a33b4fd1c09361436`・`/home/u/orca/workspaces/app/impl-21`・`49003`・`3`・`34 分` の形で書く（`所要` は分に切り捨てる。無い値は `—`）。
-   `セッション ID` は、会話記録 `agent-<agentId>.jsonl` の親の親ディレクトリ名から得る（見つからなければ `—`。`agentId` が `—`（Orca のライン）なら探さずに `—`）
+   `agentId`・`トークン`・`ツール`・`所要` は `N.done` の `agentId`・`tokens`・`tool_uses`・`duration_ms` から取り、`a33b4fd1c09361436`・`49003`・`3`・`34 分` の形で書く（`所要` は分に切り捨てる。無い値は `—`）。
+   `スレッド` は `N.thread` の `link` をそのまま書く（ファイルが無ければ `—`）。
+   `セッション ID` は、会話記録 `agent-<agentId>.jsonl` の親の親ディレクトリ名から得る（見つからなければ `—`。`agentId` が `—` なら探さずに `—`）
 
    ```bash
    f=$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" -name "agent-<agentId>.jsonl" 2>/dev/null | head -1)
    [ -n "$f" ] && basename "$(dirname "$(dirname "$f")")"
    ```
-2. 出力を退避する: `mv "$LINES"/N.* "$LINES/archive/"` の前に、ファイル名へ日時を付ける（`N-<YYYYmmddHHMM>.done`・`N-<YYYYmmddHHMM>.blocked.md` など）
-3. ⚠️ のときは、`spira:do` が残した `impl-N` の worktree・ブランチ・未マージ PR を片付ける（再試行の `spira:do` が `impl-N` と PR を作り直せるようにするため。未マージ PR は引き継がずに閉じる）。
-   Orca のライン（ブランチ `*/impl-N`）は、PR を閉じてワークツリーを既定ブランチに戻すだけで、ワークツリーは残す（再試行のラインが使い回す）
+2. 出力を退避する: `mv "$LINES"/N.* "$LINES/archive/"` の前に、ファイル名へ日時を付ける（`N-<YYYYmmddHHMM>.done`・`N-<YYYYmmddHHMM>.blocked.md`・`N-<YYYYmmddHHMM>.thread` など）
+3. ⚠️ / ⛔ のときは、ラインが残した `impl-N` の worktree・ブランチ・未マージ PR を片付ける（次のラインが `impl-N` と PR を作り直せるようにするため。未マージ PR は引き継がずに閉じる）
 
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/scripts/clean-line.sh" ROOT REPO N
    ```
-4. ✅ のときは、Orca のライン（ブランチ `*/impl-N`・表示名 `impl-N`）が残したワークツリーを Orca の登録ごと削除し、ローカル・リモートのブランチ `*/impl-N` も消す。
-   出力があれば「今回の出来事」に 🧹 として載せる（対象が無ければ何もせずに終わる。`N.done` があるラインだけが対象なので、走行中のラインには触れない）
+4. ✅ のときは「完了したラインの片付け」を行う
 
-   ```bash
-   "${CLAUDE_PLUGIN_ROOT}/scripts/finish-line.sh" ROOT REPO N
-   ```
+🆘 と ✋ は、人が PR・スレッドを引き継ぐため `impl-N` に触れない。
+
+続けて、結果表で ✋ の Issue のうち `CLOSED` になったもの（人がスレッドで続けて終わらせたもの）の結果と対象 Issue 表の状態を ✅ に改め、「完了したラインの片付け」を行う。
+
+#### 完了したラインの片付け
+
+ラインが残したワークツリーとローカル・リモートのブランチ `impl-N` を消す。
+`WORKTREE` は、結果表の `スレッド` が `—` でなければ、`ls "$LINES"/archive/N-*.thread | tail -1` のファイルの `worktree` とする（結果表の `スレッド` が `—` か、値が `—` なら省く）。
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/finish-line.sh" ROOT REPO N [WORKTREE]
+```
+
+| 終了コード | 行動 |
+|:--|:--|
+| 0 | 出力があれば「今回の出来事」に 🧹 として載せる。結果表の `スレッド` が `—` でなければ、進捗レポートに `SETTLE: N <threadId>` 行を加える（`threadId` は同じファイルから取る。スレッドの settle はメインセッションが行う） |
+| 3（未コミットの変更・未マージのコミットなどがあり、残した） | 出力の理由を 🧹 に載せる。`SETTLE:` 行は出さない |
+| それ以外 | エラーを要約して 🧹 に載せる。`SETTLE:` 行は出さない |
 
 **走っている場合**は、状態を Issue と PR から推定する（レポートの状態列に使う）。
 
 ```bash
-pr=$(gh pr list --repo REPO --state open --limit 200 --json headRefName \
-  --jq 'any(.[]; .headRefName == "impl-N" or (.headRefName | endswith("/impl-N")))')
+pr=$(gh pr list --repo REPO --head impl-N --state open --json number --jq 'length > 0')
 planned=$(gh issue view N --repo REPO --json labels --jq '[.labels[].name] | index("planned") != null')
 ```
 
@@ -131,7 +145,7 @@ planned=$(gh issue view N --repo REPO --json labels --jq '[.labels[].name] | ind
 
 | 条件 | 状態 |
 |:--|:--|
-| `pr` が真（head が `impl-N` か `/impl-N` で終わる Open PR がある。Orca のラインのブランチは `<ユーザー>/impl-N`） | 🧪 CI |
+| `pr` が真（head が `impl-N` の Open PR がある） | 🧪 CI |
 | `planned` が真 | 🛠 実装 |
 | それ以外 | 📝 計画 |
 
@@ -266,7 +280,7 @@ gh issue view <停止理由の Issue> --repo REPO --json state --jq .state
 
 1. **除外リストを作る**（カンマ区切りの Issue 番号）
    - 走行中のラインの Issue
-   - 結果表で ✅ / 🆘 の Issue（⛔ はブロッカーが解消済みなので除外しない）
+   - 結果表で ✅ / 🆘 / ✋ の Issue（⛔ はブロッカーが解消済みなので除外しない）
    - 結果表で ⚠️ かつ `再試行` が 2 以上の Issue
    - 「対象外 Issue」表の Issue（キックオフで扱わないと決めたもの）
    - 「ループ中に見つかった Issue」表で `見送り` の Issue
@@ -290,6 +304,12 @@ gh issue view <停止理由の Issue> --repo REPO --json state --jq .state
    - GitHub の Blocked by に Open な Issue がある（`gh issue view <番号> --json blockedBy --jq '[.blockedBy.nodes[] | select(.state == "OPEN") | .number]'` が空でない）
    - 本文に `depends on #M` / `blocked by #M` / `#M の完了後` などがあり、`#M` が Open（Blocked by が無い古い Issue のため）
    - 走行中のラインの Issue に依存している、または同じファイル群を変更することが本文から明らか
+   - ブランチ `impl-N` がローカルかリモートに既にある（ライン以外の作業のもので、使うと ⚠️ の片付けで消してしまうため。進捗レポートの `次` の行に書く）。次のどちらかの終了コードが 0 なら「ある」とし、2 つ目が 0 でも 2 でもない（取得できない）ときも見送る
+
+     ```bash
+     git -C ROOT show-ref --verify --quiet refs/heads/impl-N
+     git -C ROOT ls-remote --exit-code origin refs/heads/impl-N >/dev/null
+     ```
 4. **担当を宣言する**: ライン表の空き行に Issue（`#N`）・タイトル・開始時刻を書き、**その場で `state.md` に書き込む**（手順 5 を待たない。ほかのループの orchestrator がこの行を読んで外せるようにするため）
 5. **ほかのループとの重なりを確かめる**: `claimed-issues.sh` を実行し直し、`N` が別のループの `line` として出たら（同時に選ばれた）、ループ名を文字列として比べる。
    自分の `SLUG` のほうが大きければ譲る（ライン表の行を `—` に戻して書き込み、見送りに加えて 1 に戻る）。小さければそのまま進む（相手が譲る）
@@ -322,14 +342,10 @@ gh issue view <停止理由の Issue> --repo REPO --json state --jq .state
 ブロッカーか `停止理由` があって走行中のラインが残っている間は `wait` とし、`次` の行に
 「人手対応待ちのため新しいラインは起動しません」と書く。
 
-#### 6-1. 完了したラインの片付け
+#### 6-1. 完了したラインの残りの片付け
 
-NEXT が `done` / `halt` のとき（走行中のラインが無いとき）、結果表で ✅ の Issue ごとに次を実行し、回収時に消し損ねたワークツリー・ブランチを片付ける。
-NEXT が `wait` のときは飛ばす（走行中のラインのワークツリーをまとめて消さないため）。出力があれば「今回の出来事」に 🧹 として載せる。
-
-```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/finish-line.sh" ROOT REPO N
-```
+NEXT が `done` / `halt` のとき（走行中のラインが無いとき）、結果表で ✅ の Issue ごとに手順 1 の「完了したラインの片付け」を行い、回収時に残したワークツリー・ブランチを片付ける。
+NEXT が `wait` のときは飛ばす（走行中のラインのワークツリーをまとめて消さないため）。
 
 #### 6-2. まとめて検証の対象の記録
 

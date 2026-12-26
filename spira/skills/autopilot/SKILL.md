@@ -4,11 +4,11 @@ description: "開発を自走で回す準備をする。前提条件（人の手
 argument-hint: "[<ループ名>] [--lines <ライン数>] [--env <Infisical 環境名>]"
 disable-model-invocation: true
 user-invocable: true
-allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-chrome__*
+allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-chrome__*, mcp__t3-code__*
 ---
 
 現在のリポジトリで、開発を自走で回すための準備（キックオフ）を行ってください。
-このスキル自身は開発を行いません。ループは `/clear` 後に `spira:orchestrator` エージェントが回します。
+このスキル自身は開発を行いません。ループは、最後に案内するプロンプトを受けた新しい会話で `spira:orchestrator` エージェントが回します。
 
 ## Philosophy
 
@@ -118,6 +118,15 @@ DIR="$BASE/SLUG"
 
 ## 手順
 
+### Phase 0: ラインの起動方法の確認
+
+`[ -n "$T3CODE_THREAD_ID" ]` が偽なら `LINE_MODE=サブエージェント` とし、Phase 1 に進む。
+真（T3 Code の中）なら `LINE_MODE=T3 Code のスレッド` とし、次を順に確かめる。欠けたら [blocker-guide.md](templates/blocker-guide.md) の「T3 Code での開始条件」節に沿って案内し、**終了する**（サブエージェントには切り替えない）。
+
+1. 本体のチェックアウトにいる: `git rev-parse --path-format=absolute --git-dir` と `git rev-parse --path-format=absolute --git-common-dir` の出力が同じ
+2. T3 Code の道具が使える: `mcp__t3-code__t3_thread_list` を `limit: 1` で呼べる。
+   deferred なら ToolSearch で `mcp__t3-code__t3_thread_list`・`mcp__t3-code__t3_thread_wait` を読み込んでから呼ぶ。読み込んでも無いか、呼び出しが失敗したときだけ「使えない」とする
+
 ### Phase 1: 最新化
 
 1. `git status` を確認する。未コミット変更があればユーザーに伝えて終了する（勝手に stash・破棄しない）
@@ -127,7 +136,7 @@ DIR="$BASE/SLUG"
 
 前回のループが途中で終わると、ラインが残した `impl-N` の worktree・ブランチ・未マージ PR が再着手を妨げる。
 前回の `state.md` に記録されたラインだけを片付け、未マージ PR は引き継がずに閉じてやり直す。
-Orca のライン（ブランチ `*/impl-N`）のワークツリーは削除せず、既定ブランチに戻して再試行で使い回す。
+T3 Code のライン（`$DIR/lines/N.thread` があり `$DIR/lines/N.done` が無い）は、スレッドがまだ動いているかもしれないため、状態を確かめてから片付ける。
 
 1. 旧配置（`$BASE/state.md` があり `$BASE/SLUG/` が無い）で `SLUG` が `main` なら、`$BASE/context.md`・`$BASE/state.md`・`$BASE/lines` を `$DIR/` に移す（以前の版で回したループを `main` として引き継ぐ）
 2. `$DIR/state.md` が無ければ、この Phase を飛ばす
@@ -140,10 +149,19 @@ Orca のライン（ブランチ `*/impl-N`）のワークツリーは削除せ�
      --jq '.[] | select(.title | contains("#N の CI 失敗")) | .number'
    ```
    - 「ほかのループが担当している Issue」に無い（別のループが拾い直して走らせている Issue には触れない）
-4. 対象ごとに次を行う
+4. 対象のうち T3 Code のラインは、**どの Issue も片付ける前に**すべてのスレッドの状態を確かめる
+   - `N.thread` の `threadId` を `t3_thread_wait`（`timeoutMs: 1000`、`untilDelegatedWorkSettled: true`）で見る。`threadId` が `—` なら `clientRequestId` で `t3_thread_list` を引き、見つからなければ止まっているとみなす
+
+   | スレッド | 行動 |
+   |:--|:--|
+   | 1 本でも動いている | 何も片付けず、[blocker-guide.md](templates/blocker-guide.md) の「T3 Code での開始条件」節に沿って案内し、**終了する** |
+   | `interrupted` | 対象から外し、`impl-N` を消さずに、リンクと「続けるときはそのスレッドで続ける」ことを Phase 6 の報告に載せる |
+   | 状態を確かめられない（T3 Code の外で実行しているなど） | 対象から外し、`impl-N` を消さずに、その旨を Phase 6 の報告に載せる |
+   | それ以外で止まっている | 5 で片付ける |
+5. 残った対象ごとに次を行う
    - `"${CLAUDE_PLUGIN_ROOT}/scripts/clean-line.sh" ROOT REPO N` を実行し、出力（実施した内容）を Phase 6 の報告に使う
    - `$DIR/lines/N.*` があれば、ファイル名に日時を付けて `$DIR/lines/archive/` に退避する（`N-<YYYYmmddHHMM>.done` など）
-5. Issue 側は触らない。`planned` ラベルと `## 実装計画` は残し、再着手時に `spira:do` が計画を再利用する
+6. Issue 側は触らない。`planned` ラベルと `## 実装計画` は残し、再着手時に `spira:do` が計画を再利用する
 
 ### Phase 2: ロードマップと Open Issue の確認
 
@@ -289,7 +307,8 @@ Infisical が使えるかを検査する。
 
 1. `mkdir -p "$DIR/lines/archive"` を実行する
 2. [context.md](templates/context.md) を Read し、`{{...}}` をすべて埋めて `$DIR/context.md` に書き出す
-   - `{{MAIN_SESSION}}` には、ラインの起動方法に合う版を入れる。`[ -n "$ORCA_PANE_KEY" ]` が真（Orca 管理下）なら [main-session-orca.md](templates/main-session-orca.md)、偽なら [main-session-subagent.md](templates/main-session-subagent.md) を Read し、`---` 以降（前後の空行を除く）を入れる
+   - `{{MAIN_SESSION}}` には、ラインの起動方法に合う版を入れる。`LINE_MODE` が `T3 Code のスレッド` なら [main-session-t3.md](templates/main-session-t3.md)、`サブエージェント` なら [main-session-subagent.md](templates/main-session-subagent.md) を Read し、`---` 以降（前後の空行を除く）を入れる
+   - `{{LINE_MODE}}` には Phase 0 で決めた `LINE_MODE` を入れる
    - `{{PLUGIN_ROOT}}` には `${CLAUDE_PLUGIN_ROOT}` の展開後の絶対パスを入れる
    - `{{STORE}}` / `{{ENV}}` / `{{ENV_FILE}}` には Phase 3 で確定させた値を入れる（使わない方は `—`）
    - `{{CREATED_AT}}` には `date -u +%Y-%m-%dT%H:%M:%SZ` の値を入れる（GitHub の `createdAt` と比較するため UTC）
@@ -310,4 +329,4 @@ Infisical が使えるかを検査する。
 ### Phase 6: 開始方法の案内
 
 [kickoff-report.md](templates/kickoff-report.md) に沿って、前提条件の検査結果・中断したラインの片付け（Phase 1.5）・着手見込み・
-ループ前の `bypassPermissions` と `--chrome` での起動し直しと、`/clear` 後に実行するプロンプトを提示して終了する。
+`LINE_MODE` に合うループの始め方と、新しい会話で実行するプロンプトを提示して終了する。

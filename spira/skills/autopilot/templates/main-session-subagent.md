@@ -1,6 +1,6 @@
 # テンプレート: メインセッションの進め方（サブエージェント版）
 
-- **書き手**: autopilot スキル（`ORCA_PANE_KEY` が無いとき、下の `---` 以降を [context.md](./context.md) の `{{MAIN_SESSION}}` に入れる）
+- **書き手**: autopilot スキル（`T3CODE_THREAD_ID` が無いとき、下の `---` 以降を [context.md](./context.md) の `{{MAIN_SESSION}}` に入れる）
 - **読み手**: `/clear` 後のメインセッション
 - ラインはメインセッションが Agent ツールで起動するバックグラウンドのサブエージェント
 
