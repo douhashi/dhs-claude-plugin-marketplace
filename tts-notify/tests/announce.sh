@@ -34,6 +34,16 @@ assert_json() {
   fi
 }
 
+# repeat <文字列> <回数>
+repeat() {
+  local out="" i=0
+  while [ "$i" -lt "$2" ]; do
+    out="$out$1"
+    i=$((i + 1))
+  done
+  printf '%s' "$out"
+}
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/tts-notify-test.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 # mktemp の返す経路が symlink 越し（macOS の /var → /private/var）でも比較を揃える。
@@ -54,6 +64,24 @@ assert_eq "label: 本体のサブディレクトリ" "Claude · hailer" "$(sourc
 assert_eq "label: worktree" "Claude · hailer/impl-42" "$(source_label "$work/impl-42")"
 assert_eq "label: git 管理外" "Claude · plain-dir" "$(source_label "$outside")"
 
+# 「Claude · hailer/」が 16 文字なので、worktree 名 48 文字で上限の 64 文字になる。
+fit="$(repeat a 48)"
+long="$(repeat b 49)"
+long_ja="$(repeat あいうえお 10)"
+git -C "$repo" worktree add -q "$work/$fit" 2>/dev/null
+git -C "$repo" worktree add -q "$work/$long" 2>/dev/null
+git -C "$repo" worktree add -q "$work/$long_ja" 2>/dev/null
+long_outside="$work/$(repeat かきくけこ 12)"
+mkdir -p "$long_outside"
+cut_ja="Claude · hailer/$(repeat あいうえお 9)あい…"
+
+assert_eq "label: 64 文字はそのまま" "Claude · hailer/$fit" "$(source_label "$work/$fit")"
+assert_eq "label: 65 文字は切り詰める" "Claude · hailer/$(repeat b 47)…" "$(source_label "$work/$long")"
+assert_eq "label: 長い日本語の worktree" "$cut_ja" "$(source_label "$work/$long_ja")"
+assert_eq "label: 長い日本語の worktree（LC_ALL=C）" "$cut_ja" \
+  "$(export LC_ALL=C; source_label "$work/$long_ja")"
+assert_eq "label: 長い git 管理外" "Claude · $(repeat かきくけこ 10)かきくけ…" "$(source_label "$long_outside")"
+
 # --- announce_body -----------------------------------------------------------
 body="$(TTS_NOTIFY_PRESET='' TTS_NOTIFY_CUE=true announce_body "本文" "claude-stop" "Claude · hailer")"
 assert_json "body: preset 無し" "$body" \
@@ -65,6 +93,9 @@ body="$(TTS_NOTIFY_PRESET=juno TTS_NOTIFY_CUE=false announce_body "本文" "clau
 assert_json "body: preset 有り" "$body" \
   '.preset == "juno" and .cue == false and .task == "claude-notification"
    and .source.app == "claude-code" and .source.label == "Claude · hailer/impl-42"'
+
+body="$(announce_body "本文" "claude-stop" "$(source_label "$work/$long")")"
+assert_json "body: 長い worktree の label は 64 文字以内" "$body" '.source.label | length <= 64'
 
 if [ "$failures" -ne 0 ]; then
   printf '%s failure(s)\n' "$failures"
