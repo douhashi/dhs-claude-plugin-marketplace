@@ -75,10 +75,10 @@
 
 ラインが終わったかは、スレッドの完了の知らせではなく Issue と PR の状態で決める（CI を待って番を終えただけのラインにも知らせは届くため）。
 
-1. 次の待機を `run_in_background: true` の Bash で走らせる（`timeout` は 900 秒より長くする）。**待機は 1 本だけ**にし、既に走っていれば新しく走らせない（対象のラインは毎回読み直される）
+1. 次の待機を `run_in_background: true` の Bash で走らせる（`timeout: 3900000`（ミリ秒）を必ず渡す。省くと既定の 1800000（30 分）で待機が途中で打ち切られる。最大は 7200000）。**待機は 1 本だけ**にし、既に走っていれば新しく走らせない（対象のラインは毎回読み直される）
 
    ```bash
-   {{PLUGIN_ROOT}}/scripts/line-status.sh {{REPO}} {{DIR}}/lines --wait 900
+   {{PLUGIN_ROOT}}/scripts/line-status.sh {{REPO}} {{DIR}}/lines --wait 3600
    ```
 2. その Bash の ID を `t3_background_wait`（`taskIds`）に渡して番を終える
 3. 待機が終わったか、スレッドの完了の知らせが届いたら「ラインの確かめ」を行う（知らせは起きるきっかけにだけ使う）
