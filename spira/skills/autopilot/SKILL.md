@@ -1,8 +1,7 @@
 ---
 name: autopilot
-description: "開発を自走で回す準備をする。前提条件（人の手による準備＝必要なシークレットと手作業、シークレットの置き場所の Infisical または .env、ループの終わりに受け入れ基準を確かめるテスト環境とブラウザ）を検査し、/clear 後も継続できるループ開発のコンテキストを .tmp に書き出す。autopilot, 自走, ループ開発, 自動で回して"
+description: "開発を自走で回す準備をする。前提条件（人の手による準備＝必要なシークレットと手作業、シークレットの置き場所の Infisical または .env、ループの終わりに受け入れ基準を確かめるテスト環境とブラウザ）を検査し、/clear 後も継続できるループ開発のコンテキストを .tmp に書き出す。ユーザーが自走開発の開始を求めたときに使う（頼まれていないのに始めない。走っているループと同じ名前では呼ばない）。autopilot, 自走, ループ開発, 自動で回して"
 argument-hint: "[<ループ名>] [--lines <ライン数>] [--env <Infisical 環境名>]"
-disable-model-invocation: true
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Write, Bash, Skill, ToolSearch, mcp__claude-in-chrome__*, mcp__t3-code__*
 ---
