@@ -143,6 +143,7 @@ dhs-claude-plugin-marketplace/
 ## スキル設計方針
 
 - 副作用のあるスキル（デプロイ、コミット等）は `disable-model-invocation: true` を設定
+  - ユーザーの依頼を受けて AI から呼べるようにするスキル（`do`・`autopilot` など）には設定せず、`description` に呼ぶ条件を書く
 - 読み取り専用のスキルは `allowed-tools` で制限する
 - 大きなスキルは `SKILL.md` を 500 行以下に保ち、サポートファイルに分離する
 - `description` にはユーザーが自然に使うキーワードを含める
